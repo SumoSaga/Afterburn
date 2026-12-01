@@ -19,6 +19,8 @@ const PAINT = {
 const HIP = .95, TH = .42, SH = .42, A1 = .29, A2 = .27, DOWN = new THREE.Vector3(0, -1, 0);
 // The pilot's body is a rigged model (models/pilot.glb) worn over this figure: see mf/puppet.js. The figure is the fallback.
 const MODEL = await loadModel("pilot.glb", "mfPilot", "#c08f84");
+// a studio export (R15) handed over by mf/ember.js; when set, new figures wear it in place of the model above
+let PILOT = null; export function setPilotModel(M) { PILOT = M; }
 const joint = (parent, x, y, z) => { const o = new THREE.Object3D(); o.position.set(x, y, z); parent.add(o); return o; };
 
 export function makeFigure(fac, enemy, paint) {
@@ -69,7 +71,8 @@ export function makeFigure(fac, enemy, paint) {
   const GRIP = carried ? new THREE.Vector3(0, -.1, .24) : new THREE.Vector3(0, -.09, .2), FORE = carried ? new THREE.Vector3(0, -.075, .5) : new THREE.Vector3(0, -.07, .52), tR = new THREE.Vector3(), tL = new THREE.Vector3(), out = new THREE.Vector3();
   // what is posed, each value easing toward where the pilot's state says it should be
   const keys = ["tl", "kl", "fl", "tr", "kr", "fr", "off", "lean", "twist", "nod", "roll", "fall", "thrust", "wall", "gunLow"], cur = {}; for (const k of keys) cur[k] = 0; let ph = 0, t = 0;
-  const W = MODEL ? puppet(MODEL, { root: body, height: 1.84, turn: 0, team: enemy ? "foe" : "you", hips, hipY: HIP, ankle: HIP - .06 - TH - SH, fwd: [0, 0, 1], full: [["Spine", waist], ["Spine2", chest], ["Head", head]], keep: [gun, ...flames],
+  const W = PILOT ? puppet(PILOT, { root: body, height: PILOT.height, turn: PILOT.turn, team: enemy ? "foe" : "you", bones: PILOT.bones, hips, hipY: HIP, ankle: HIP - .06 - TH - SH, fwd: [0, 0, 1], full: [["UpperTorso", chest], ["Head", head]], keep: [gun, ...flames],
+    legs: legs.map((L) => ({ foot: L.ft, sd: L.sd })), arms: [{ hand: armR.hand, sd: -1, pole: [-.7, -1, -.2], poleIn: chest }, { hand: armL.hand, sd: 1, pole: [.8, -1, .1], poleIn: chest }] }) : MODEL ? puppet(MODEL, { root: body, height: 1.84, turn: 0, team: enemy ? "foe" : "you", hips, hipY: HIP, ankle: HIP - .06 - TH - SH, fwd: [0, 0, 1], full: [["Spine", waist], ["Spine2", chest], ["Head", head]], keep: [gun, ...flames],
     legs: legs.map((L) => ({ foot: L.ft, sd: L.sd })), arms: [{ hand: armR.hand, sd: -1, pole: [-.7, -1, -.2], poleIn: chest }, { hand: armL.hand, sd: 1, pole: [.8, -1, .1], poleIn: chest }] }) : null;
   function pose(dt, st) { root.visible = !st.hidden; if (st.hidden) return; t += dt; const sp = st.speed, run = clamp(sp / 8, 0, 1.15), air = !st.grounded && !st.wall, g = {}; for (const k of keys) g[k] = 0;
     const cyc = (f, a) => { const s = Math.sin(f), c = Math.cos(f); g.tr = -.75 * s * a; g.tl = .75 * s * a; g.kr = (.15 + 1.1 * Math.max(0, c)) * a; g.kl = (.15 + 1.1 * Math.max(0, -c)) * a; g.fr = (-.25 * Math.max(0, c) + .25 * s) * a; g.fl = (-.25 * Math.max(0, -c) - .25 * s) * a; g.off = (.042 * Math.abs(c) - .054) * a; g.lean = .2 * a; g.twist = .12 * s * a; g.nod = -.12 * a; };

@@ -25,10 +25,10 @@ async function loadOnce(file, key, foeTint) {
 export { cloneSkinned };
 export function puppet(M, o) {
   const root = o.root, box = new THREE.Group(), mdl = cloneSkinned(M.scene); box.rotation.y = o.turn; box.scale.setScalar(o.height); box.add(mdl); root.add(box);
-  let skin = null; mdl.traverse((x) => { if (x.isSkinnedMesh) { skin = x; x.material = M.mats[o.team] || M.mats.you; x.frustumCulled = false; x.castShadow = true; } });
+  let skin = null; mdl.traverse((x) => { if (x.isSkinnedMesh) { skin = x; x.material = M.matFor ? M.matFor(x.material, o.team) : M.mats[o.team] || M.mats.you; x.frustumCulled = false; x.castShadow = true; } });
   const keep = new Set(); for (const k of o.keep || []) k.traverse((x) => keep.add(x)); box.traverse((x) => keep.add(x));
   root.traverse((x) => { if (x.isMesh && !keep.has(x)) { x.visible = false; x.userData.shell = true; } });
-  const bone = (n) => mdl.getObjectByName("mixamorig" + n), V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
+  const bone = (n) => mdl.getObjectByName(o.bones ? (o.bones[n] || n) : "mixamorig" + n), V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
   const a = V(), b = V(), c = V(), d = V(), T = V(), pole = V(), qa = Q(), qb = Q(), qc = Q(), qBox = Q(), qRoot = Q();
   root.updateWorldMatrix(true, true); box.getWorldQuaternion(qBox); const qI = qBox.clone().invert(), sc = () => root.getWorldScale(c).x, s0 = sc();
   // how a bone sits at rest, in the model's own frame, and which way it points to the next joint
@@ -51,5 +51,5 @@ export function puppet(M, o) {
       T.copy(o.hips.position); T.y += hipLift; root.localToWorld(T); hipsB.position.copy(hipsB.parent.worldToLocal(T)); full(rHips, o.hips); for (const [r, j] of FULL) full(r, j);
       for (const L of o.legs) { const G = LEG[L.sd > 0 ? 1 : 0]; L.foot.getWorldPosition(T); root.worldToLocal(T); T.y += ankLift; root.localToWorld(T); pole.set(...o.fwd).applyQuaternion(qRoot); limb(G.up, G.lo, s); full(G.ft, L.foot); }
       for (const A of o.arms) { const G = ARM[A.sd > 0 ? 1 : 0]; A.poleIn.getWorldQuaternion(qa); pole.set(...A.pole).applyQuaternion(qa); A.hand.getWorldPosition(T); limb(G.up, G.lo, s); } },
-    husk() { skin.material = M.mats.husk; root.traverse((x) => { if (x.isMesh && x.userData.shell) x.visible = false; }); } };
+    husk() { mdl.traverse((x) => { if (x.isSkinnedMesh) x.material = M.mats.husk; }); root.traverse((x) => { if (x.isMesh && x.userData.shell) x.visible = false; }); } };
 }
