@@ -120,23 +120,29 @@ async function loadGear(buf, meta, k) {
   if (k !== "knife") for (const o of armMeshes(model, "Right")) o.visible = false;
   const clips = {}; for (let i = 0; i < gltf.animations.length; i++) { const a = gltf.animations[i], n = (a.name || "").toLowerCase(), r = n.slice(n.lastIndexOf("_") + 1);
     const role = r === "throw" || r === "use" ? "act" : r; if (/^(equip|idle|holster|act|cook|detonate)$/.test(role)) clips[role] = { clip: a, info: clipInfo(a) }; }
-  GEARS[k] = { k, model, mixer: new THREE.AnimationMixer(model), clips, fileCamInv: fc.matrixWorld.clone().invert(), meta };
+  let gx = null; model.traverse((o) => { if (!gx && o.userData && o.userData.gcg_gear) gx = o.userData.gcg_gear; }); gx = gx || (gltf.asset && gltf.asset.extras && gltf.asset.extras.gcg_gear) || null;
+  const L = clips.act ? clips.act.info.len : 0, rf = gx && +gx.releaseFrame > 0 ? +gx.releaseFrame / FPS : null;
+  GEARS[k] = { k, model, mixer: new THREE.AnimationMixer(model), clips, rel: clamp(rf ?? RELEASE[k] ?? L * .35, 0, L), fileCamInv: fc.matrixWorld.clone().invert(), meta };
   loadedGuns.add(k); status[k] = ""; note((LABEL[k] || k) + ": " + (meta.title || "local file") + (meta.modifiedTime ? ", saved " + when(meta.modifiedTime) : "") + ", " + gltf.animations.length + " clips");
 }
 /* One overlay at a time. A plan is a list of steps [clip role, from, to (clip seconds), how long (s)]; a step with Infinity length holds
    (a cooked frag waits on Idle). The game's own timer still decides when the grenade leaves, the kit fires or the knife hits; the
    overlay is fitted so the release falls there, then finishes at its own speed while the gun is already back in play. */
-const G = { W: null, plan: [], t: 0, cook: false, knife: false, run: "" }, REL = .35;   // REL: where in Throw/Use the release falls [Guessing]
+const G = { W: null, plan: [], t: 0, cook: false, knife: false, run: "" }, AFTER = .25, HOLSTER_X = 2;
+/* where the item leaves the hand in each Throw/Use clip (s): the first frame the Weapon node leaves the hand, as the Firing Range measures it.
+   A gcg_gear.releaseFrame in the export wins over this table. After the release the overlay plays AFTER s more, then a quick holster. */
+const RELEASE = { "ord:frag": .47, "ord:therm": .53, "ord:arc": .57, "ord:satchel": .83, "kit:decoy": .57, "kit:stim": .31, "kit:sonar": .57, "kit:shield": .6, "kit:phase": .37, "kit:grapple": .39, knife: .44 };
 const glen = (W, r) => (W.clips[r] ? W.clips[r].info.len : 0);
 function gearStart(W, kind, rel, cook) {
   G.W = W; G.t = 0; G.cook = !!cook; G.knife = W.k === "knife"; const eq = glen(W, "equip"), L = glen(W, "act"), ho = glen(W, "holster");
   if (kind === "detonate") G.plan = [["detonate", 0, glen(W, "detonate"), glen(W, "detonate")]];
-  else if (G.knife) G.plan = [["act", 0, L, L / 1.6]];
+  else if (G.knife) { const r = W.rel, a2 = Math.min(L, r + AFTER); G.plan = [["act", 0, r, Math.max(.05, rel)], ["act", r, a2, a2 - r]]; }
   else if (cook) G.plan = [["equip", 0, eq, eq * .6], ["cook", 0, glen(W, "cook"), glen(W, "cook")], ["idle", 0, glen(W, "idle"), Infinity]];
-  else { const e = Math.min(eq * .5, rel * .4); G.plan = [["equip", 0, eq, e], ["act", 0, L * REL, Math.max(.05, rel - e)], ["act", L * REL, L, L * (1 - REL)], ["holster", 0, ho, ho]]; }
+  else { const e = Math.min(eq * .5, rel * .4), r = W.rel, a2 = Math.min(L, r + AFTER); G.plan = [["equip", 0, eq, e], ["act", 0, r, Math.max(.05, rel - e)], ["act", r, a2, a2 - r], ["holster", 0, ho, ho / HOLSTER_X]]; }
   G.plan = G.plan.filter((p) => W.clips[p[0]] && p[3] > 0);
 }
-function gearRelease() { const W = G.W, L = glen(W, "act"), ho = glen(W, "holster"); G.t = 0; G.cook = false; G.plan = [["act", L * REL * .5, L, L * (1 - REL * .5)], ["holster", 0, ho, ho]].filter((p) => W.clips[p[0]]); }
+function gearRelease(rel) { const W = G.W, L = glen(W, "act"), ho = glen(W, "holster"), r = W.rel, a0 = Math.max(0, r - .2), a2 = Math.min(L, r + AFTER); G.t = 0; G.cook = false;
+  G.plan = [["act", a0, r, Math.max(.04, rel)], ["act", r, a2, a2 - r], ["holster", 0, ho, ho / HOLSTER_X]].filter((p) => W.clips[p[0]] && p[3] > 0); }
 function gearStop() { if (G.W) G.W.model.visible = false; G.W = null; G.plan = []; for (const V of Object.values(VMS)) for (const o of V.left) o.visible = true; if (M) M.model.visible = true; }
 function gearStep(dt) {
   if (!G.W) return; G.t += dt; let t = G.t, step = null;
@@ -195,7 +201,7 @@ export const EMBER = {
     const want = !!M && st.visible && !EMBER.tpv && !(st.nade >= 0 && !gN) && !(st.melee >= 0 && !gM) && !(st.kit >= 0 && !gK);
     if (want) { const run = gN ? "n" : gK ? "k" : gM ? "m" : "";
       if (run && run !== G.run) gearStart(gN || gK || gM, run, run === "n" ? (st.nadeLen || .8) * .5 : run === "k" ? (st.kitLen || .6) * .5 : (st.knifeLen || .5) * .36, run === "n" && st.cook && !!(gN && gN.clips.cook));
-      else if (G.cook && !st.cook && G.W) gearRelease();
+      else if (G.cook && !st.cook && G.W) gearRelease((st.nadeLen || .8) * .1);
       G.run = run; } else { G.run = ""; if (G.W) gearStop(); }
     let shake = null;
     if (!want) { if (S.shown) { S.shown = false; vmRoot.visible = false; gunCam.fov = GUN_FOV; gunCam.updateProjectionMatrix(); } }
