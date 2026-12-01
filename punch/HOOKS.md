@@ -5,7 +5,7 @@ If you rewrite a function below, keep its `snd(...)` call or the sound goes sile
 
 | Where in game.js | Sound | Notes |
 | --- | --- | --- |
-| `fireCarbine` | `ember_ar` (Assault Rifle, since Prototype 90; other guns use their own `w.snd`) | mech layer gets louder for the last six rounds |
+| `fireCarbine` | `ember_ar` (Assault Rifle, since Prototype 91; other guns use their own `w.snd`) | mech layer gets louder for the last six rounds |
 | `fireCarbine`, world hit | `impact_dirt` / `impact_metal` / `impact_concrete` | picked by `surface(end)`: ground is dirt, walls alternate by position |
 | `fireCarbine`, grunt hit | `impact_body`, `hitmarker` | hit marker pitched up on a headshot |
 | `fireCarbine` / `fireCharge` / `fireCannon`, Titan hit | `hitmarker` | |
@@ -38,7 +38,7 @@ So keep `window.__mf` exposing those names. If one goes missing, that part goes 
 
 Since Punch v0.5: point lines exist for A to E (Alpha to Echo). The watcher reads the score goal from `__mf.GOAL` if the game exposes it and assumes 400 otherwise, so please add `GOAL` to `window.__mf`. The refinery hum only plays near a point whose `label` contains "Refinery". There are no voice lines yet for drop pods, air strikes, shield or medical crates.
 
-## Punch v0.6 (Prototype 90): the Ember AR slice
+## Punch v0.6 (Prototype 91): the Ember AR slice
 
 - `PW.carbine.snd` is now `ember_ar`: crack, body, sub, mech and brass close up; one of four echoes picked by the space the shot is in (open, urban, room, hall); a mid and a far report crossfaded by distance.
 - `SND.probe` (set right after `snd` in game.js) lets Punch cast rays with `rayWorld` to tell what kind of space a shot is in. Keep it.
