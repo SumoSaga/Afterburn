@@ -121,8 +121,10 @@ async function loadGear(buf, meta, k) {
   const clips = {}; for (let i = 0; i < gltf.animations.length; i++) { const a = gltf.animations[i], n = (a.name || "").toLowerCase(), r = n.slice(n.lastIndexOf("_") + 1);
     const role = r === "throw" || r === "use" ? "act" : r; if (/^(equip|idle|holster|act|cook|detonate)$/.test(role)) clips[role] = { clip: a, info: clipInfo(a) }; }
   let gx = null; model.traverse((o) => { if (!gx && o.userData && o.userData.gcg_gear) gx = o.userData.gcg_gear; }); gx = gx || (gltf.asset && gltf.asset.extras && gltf.asset.extras.gcg_gear) || null;
-  const L = clips.act ? clips.act.info.len : 0, rf = gx && +gx.releaseFrame > 0 ? +gx.releaseFrame / FPS : null;
-  GEARS[k] = { k, model, mixer: new THREE.AnimationMixer(model), clips, rel: clamp(rf ?? RELEASE[k] ?? L * .35, 0, L), fileCamInv: fc.matrixWorld.clone().invert(), meta };
+  /* gcg_gear marks are Blender frames, {"clip", "frame"} (or a bare number), so seconds into the clip = (frame - 1) / 30 */
+  const mark = (m) => { const f = m && typeof m === "object" ? +m.frame : +m; return f > 0 ? (f - 1) / FPS : null; };
+  const L = clips.act ? clips.act.info.len : 0, rf = gx ? mark(gx.releaseFrame) ?? mark(gx.hitFrame) : null, df = gx ? mark(gx.detonateFrame) : null;
+  GEARS[k] = { k, model, mixer: new THREE.AnimationMixer(model), clips, rel: clamp(rf ?? RELEASE[k] ?? L * .35, 0, L), det: df, fromFile: rf != null, fileCamInv: fc.matrixWorld.clone().invert(), meta };
   loadedGuns.add(k); status[k] = ""; note((LABEL[k] || k) + ": " + (meta.title || "local file") + (meta.modifiedTime ? ", saved " + when(meta.modifiedTime) : "") + ", " + gltf.animations.length + " clips");
 }
 /* One overlay at a time. A plan is a list of steps [clip role, from, to (clip seconds), how long (s)]; a step with Infinity length holds
@@ -131,11 +133,12 @@ async function loadGear(buf, meta, k) {
 const G = { W: null, plan: [], t: 0, cook: false, knife: false, run: "" }, AFTER = .25, HOLSTER_X = 2;
 /* where the item leaves the hand in each Throw/Use clip (s): the first frame the Weapon node leaves the hand, as the Firing Range measures it.
    A gcg_gear.releaseFrame in the export wins over this table. After the release the overlay plays AFTER s more, then a quick holster. */
-const RELEASE = { "ord:frag": .47, "ord:therm": .53, "ord:arc": .57, "ord:satchel": .83, "kit:decoy": .57, "kit:stim": .31, "kit:sonar": .57, "kit:shield": .6, "kit:phase": .37, "kit:grapple": .39, knife: .44 };
+const RELEASE = {   // fallback only: the exports now carry gcg_gear marks
+ "ord:frag": .47, "ord:therm": .53, "ord:arc": .57, "ord:satchel": .83, "kit:decoy": .57, "kit:stim": .31, "kit:sonar": .57, "kit:shield": .6, "kit:phase": .37, "kit:grapple": .39, knife: .44 };
 const glen = (W, r) => (W.clips[r] ? W.clips[r].info.len : 0);
 function gearStart(W, kind, rel, cook) {
   G.W = W; G.t = 0; G.cook = !!cook; G.knife = W.k === "knife"; const eq = glen(W, "equip"), L = glen(W, "act"), ho = glen(W, "holster");
-  if (kind === "detonate") G.plan = [["detonate", 0, glen(W, "detonate"), glen(W, "detonate")]];
+  if (kind === "detonate") { const D = glen(W, "detonate"), d = W.det != null ? clamp(W.det, 0, D) : 0, a = Math.max(0, d - .12); G.plan = [["detonate", a, D, D - a]]; }
   else if (G.knife) { const r = W.rel, a2 = Math.min(L, r + AFTER); G.plan = [["act", 0, r, Math.max(.05, rel)], ["act", r, a2, a2 - r]]; }
   else if (cook) G.plan = [["equip", 0, eq, eq * .6], ["cook", 0, glen(W, "cook"), glen(W, "cook")], ["idle", 0, glen(W, "idle"), Infinity]];
   else { const e = Math.min(eq * .5, rel * .4), r = W.rel, a2 = Math.min(L, r + AFTER); G.plan = [["equip", 0, eq, e], ["act", 0, r, Math.max(.05, rel - e)], ["act", r, a2, a2 - r], ["holster", 0, ho, ho / HOLSTER_X]]; }
@@ -187,6 +190,7 @@ export const EMBER = {
   look(sheen) { LOOK.sheen = sheen; for (const W of Object.values(VMS)) W.model.traverse((o) => { if (o.userData.mats) o.material = sheen ? o.userData.mats.sheen : o.userData.mats.toon; }); },
   /* the shell-load timing a tube-fed export carries (seconds): start, one beat per shell, finish. The game's tube reload runs on it, so the clip and the rounds stay in step */
   tubeFor(gk) { const W = VMS[gk]; if (!W || !W.feel.loop || W.roles.reload == null) return null; const [a, b] = W.feel.loop, L = W.info[W.roles.reload].len; return b <= L && b > a ? { intro: a, beat: b - a, out: L - b } : null; },
+  get gearMarks() { return Object.fromEntries(Object.values(GEARS).map((W) => [W.k, [+W.rel.toFixed(3), W.det, W.fromFile]])); },
   detonate() { const W = GEARS["ord:satchel"]; if (W && W.clips.detonate && S.shown) gearStart(W, "detonate", 0, false); },
   inspect() { if (S.shown && !S.one && !S.ads && !S.rl) oneShot("inspect"); },
   // the game calls VM.kick on every shot; a carbine shot while the Ember AR is up plays the fire clip and kicks the spring
