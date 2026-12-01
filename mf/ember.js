@@ -42,7 +42,7 @@ const BASE = { kickUp: 55, kickSide: 17, kickRoll: 15, springK: 220, springD: 22
 function feelOf(gk, gltf) { const ex = (gltf.scene && gltf.scene.userData && gltf.scene.userData.gcg_weapon) || (gltf.asset && gltf.asset.extras && gltf.asset.extras.gcg_weapon) || null; let fromNode = null; if (!ex && gltf.scene) gltf.scene.traverse((o) => { if (!fromNode && o.userData && o.userData.gcg_weapon) fromNode = o.userData.gcg_weapon; });
   const g = ex || fromNode || {}, k = KICK[gk] || {}, num = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
   return { up: num(g.kickUp, k.up ?? BASE.kickUp), side: num(g.kickSide, k.side ?? BASE.kickSide), roll: num(g.kickRoll, k.roll ?? BASE.kickRoll), K: num(g.springK, BASE.springK), D: num(g.springD, BASE.springD),
-    sway: num(g.swayMaxDeg, BASE.swayMaxDeg), bob: num(g.bobScale, BASE.bobScale), fov: num(g.fov, BASE.fov), adsFov: num(g.adsFov, BASE.adsFov), raw: ex || fromNode, mag: num(g.mag, 0), loop: Array.isArray(g.reloadLoop) && g.reloadLoop.length === 2 && +g.reloadLoop[1] > +g.reloadLoop[0] ? [Math.max(0, +g.reloadLoop[0] - 1) / FPS, Math.max(0, +g.reloadLoop[1] - 1) / FPS] : null, emptyRounds: Math.max(1, Math.round(num(g.reloadEmptyRounds, 3))), handoff: +g.reloadEmptyHandoff > 0 ? Math.max(0, +g.reloadEmptyHandoff - 1) / FPS : null, gameKind: typeof g.gameKind === "string" ? g.gameKind : null,
+    sway: num(g.swayMaxDeg, BASE.swayMaxDeg), bob: num(g.bobScale, BASE.bobScale), fov: num(g.fov, BASE.fov), adsFov: num(g.adsFov, BASE.adsFov), raw: ex || fromNode, mag: num(g.mag, 0), loop: Array.isArray(g.reloadLoop) && g.reloadLoop.length === 2 && +g.reloadLoop[1] > +g.reloadLoop[0] ? [Math.max(0, +g.reloadLoop[0] - 1) / FPS, Math.max(0, +g.reloadLoop[1] - 1) / FPS] : null, fullTarget: +g.reloadFullTarget > 0 ? +g.reloadFullTarget : null, emptyRounds: Math.max(1, Math.round(num(g.reloadEmptyRounds, 3))), handoff: +g.reloadEmptyHandoff > 0 ? Math.max(0, +g.reloadEmptyHandoff - 1) / FPS : null, gameKind: typeof g.gameKind === "string" ? g.gameKind : null,
     ...feelLayer(g, AT_KIND[g.gameKind] || g.gameKind || gk, num) }; }
 function feelLayer(g, kind, num) { const weight = WEIGHT[g.weight] ? g.weight : KIND_WEIGHT[kind] || "medium", W = WEIGHT[weight], R = RECOIL[kind] || DEF_RECOIL;
   return { weight, rec: [num(g.recoilBack, R[0]), num(g.recoilClimb, R[1]), num(g.recoilSide, R[2]), num(g.recoilTwist, R[3])], recW: num(g.recoilStiffness, W.w), recZ: clamp(num(g.recoilDamping, W.z), .1, 1),
@@ -251,12 +251,16 @@ export const EMBER = {
   loadWeapon, loadPilot,
   look(sheen) { LOOK.sheen = sheen; for (const W of Object.values(VMS)) W.model.traverse((o) => { if (o.userData.mats) o.material = sheen ? o.userData.mats.sheen : o.userData.mats.toon; }); },
   /* the shell-load timing a tube-fed export carries (seconds): start, one beat per shell, finish. The game's tube reload runs on it, so the clip and the rounds stay in step */
-  tubeFor(gk) { const W = VMS[gk]; if (!W || !W.feel.loop || W.roles.reload == null) return null; const [a, b] = W.feel.loop, L = W.info[W.roles.reload].len; if (!(b <= L && b > a)) return null; const T = { intro: a, beat: b - a, out: L - b };
+  tubeFor(gk, mag) { const W = VMS[gk]; if (!W || !W.feel.loop || W.roles.reload == null) return null; const [a, b] = W.feel.loop, L = W.info[W.roles.reload].len; if (!(b <= L && b > a)) return null; const T = { intro: a, beat: b - a, out: L - b };
     // ReloadEmpty on a tube gun (P89): it plays once and loads feel.emptyRounds (gcg_weapon.reloadEmptyRounds, default 3), up to
     // gcg_weapon.reloadEmptyHandoff (the frame after its last insert, posed like the Reload loop start; missing = the whole clip),
     // then the Reload beat loops per remaining round and the Reload tail plays. Exactly full after its own inserts = the full clip.
     if (W.roles.reloadEmpty != null) { const E = W.info[W.roles.reloadEmpty].len, h = W.feel.handoff; T.empty = { len: E, rounds: W.feel.emptyRounds, handoff: h != null && h > 0 && h <= E ? h : E }; }
-    return T; },
+    // P92: gcg_weapon.reloadFullTarget (s) sets one playback rate so a full reload from empty lands on it; partial reloads use the same
+    // rate. The clips are untouched: game times are divided by the rate and the clip time is game time x rate.
+    T.rate = 1; const m = mag || W.feel.mag || 6, F = T.empty ? T.empty.handoff + Math.max(0, m - Math.min(T.empty.rounds, m)) * T.beat + (T.empty.rounds >= m ? T.empty.len - T.empty.handoff : T.out) : T.intro + m * T.beat + T.out;
+    if (W.feel.fullTarget && F > 0) { const r = T.rate = F / W.feel.fullTarget; T.intro /= r; T.beat /= r; T.out /= r; if (T.empty) { T.empty.len /= r; T.empty.handoff /= r; } }
+    T.full = F / T.rate; return T; },
   get gearMarks() { return Object.fromEntries(Object.values(GEARS).map((W) => [W.k, [+W.rel.toFixed(3), W.det, W.fromFile]])); },
   detonate() { const W = GEARS["ord:satchel"]; if (W && W.clips.detonate && S.shown) gearStart(W, "detonate", 0, false); },
   inspect() { if (S.shown && !S.one && !S.ads && !S.rl) oneShot("inspect"); },
@@ -296,8 +300,8 @@ export const EMBER = {
       if ((st.swap >= 0 || st.reload >= 0) && S.mech) mechOff();
       if (st.swap >= 0) { S.swapping = true; S.rl = null; if (st.swap < .42) drive("holster", st.swap / .42); else drive("equip", (st.swap - .42) / .58); }
       else if (st.reload >= 0) { if (!S.rl) { S.rl = !M.feel.loop && (st.ammo != null ? st.ammo : P ? P.ammo : 1) <= 0 && has("reloadEmpty") ? "reloadEmpty" : "reload"; S.shells = clamp((M.feel.mag || 6) - (P ? Math.max(0, P.ammo) : 0), 1, 12); } S.ads = false; S.one = null;
-        const tb = st.tube; if (tb && tb.e > 0 && has("reloadEmpty") && (tb.full || tb.t < tb.e)) drive("reloadEmpty", 0, tb.t < tb.e ? tb.t * tb.eh / tb.e : tb.eh + (tb.t - tb.e));
-        else if (tb && S.rl === "reload" && has("reload")) { const a = tb.intro, e = tb.e || 0, n = tb.need - (tb.er || 0), u = tb.t - e; drive("reload", 0, !e && u < a ? u : e ? (u < n * tb.beat ? a + u % tb.beat : a + tb.beat + (u - n * tb.beat)) : u < a + n * tb.beat ? a + (u - a) % tb.beat : a + tb.beat + (u - a - n * tb.beat)); }
+        const tb = st.tube; if (tb && tb.e > 0 && has("reloadEmpty") && (tb.full || tb.t < tb.e)) drive("reloadEmpty", 0, (tb.rate || 1) * (tb.t < tb.e ? tb.t * tb.eh / tb.e : tb.eh + (tb.t - tb.e)));
+        else if (tb && S.rl === "reload" && has("reload")) { const a = tb.intro, e = tb.e || 0, n = tb.need - (tb.er || 0), u = tb.t - e; drive("reload", 0, (tb.rate || 1) * (!e && u < a ? u : e ? (u < n * tb.beat ? a + u % tb.beat : a + tb.beat + (u - n * tb.beat)) : u < a + n * tb.beat ? a + (u - a) % tb.beat : a + tb.beat + (u - a - n * tb.beat))); }
         else { const lp = M.feel.loop && has(S.rl) ? M.feel.loop : null; if (lp) { const L = M.info[M.roles[S.rl]].len; drive(S.rl, st.reload, lp[1] <= L ? tubeTime(st.reload, lp, L, S.shells) : null); } else drive(S.rl, st.reload); } }
       else if (st.charge > 0 && st.kind === "charge" && has("charge")) { S.rl = null; S.swapping = false; S.one = null; S.ads = st.ads > .5; drive(S.ads && has("adsCharge") ? "adsCharge" : "charge", st.charge); }
       else {
