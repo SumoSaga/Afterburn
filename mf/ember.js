@@ -128,6 +128,8 @@ export const EMBER = {
   tpv: false,                  // third-person view of your own pilot (H)
   loadWeapon, loadPilot,
   look(sheen) { LOOK.sheen = sheen; for (const W of Object.values(VMS)) W.model.traverse((o) => { if (o.userData.mats) o.material = sheen ? o.userData.mats.sheen : o.userData.mats.toon; }); },
+  /* the shell-load timing a tube-fed export carries (seconds): start, one beat per shell, finish. The game's tube reload runs on it, so the clip and the rounds stay in step */
+  tubeFor(gk) { const W = VMS[gk]; if (!W || !W.feel.loop || W.roles.reload == null) return null; const [a, b] = W.feel.loop, L = W.info[W.roles.reload].len; return b <= L && b > a ? { intro: a, beat: b - a, out: L - b } : null; },
   inspect() { if (S.shown && !S.one && !S.ads && !S.rl) oneShot("inspect"); },
   // the game calls VM.kick on every shot; a carbine shot while the Ember AR is up plays the fire clip and kicks the spring
   shot(k) { if (!S.shown || k <= 0) return; S.lastFire = S.clock; const ads = S.ads, role = ads && has("adsFire") ? "adsFire" : "fire"; oneShot(role, { fade: .02 });
@@ -144,7 +146,8 @@ export const EMBER = {
       const first = !S.shown; S.shown = true; vmRoot.visible = true;
       if (st.swap >= 0) { S.swapping = true; S.rl = null; if (st.swap < .42) drive("holster", st.swap / .42); else drive("equip", (st.swap - .42) / .58); }
       else if (st.reload >= 0) { if (!S.rl) { S.rl = !M.feel.loop && P && P.ammo <= 0 && has("reloadEmpty") ? "reloadEmpty" : "reload"; S.shells = clamp((M.feel.mag || 6) - (P ? Math.max(0, P.ammo) : 0), 1, 12); } S.ads = false; S.one = null;
-        const lp = M.feel.loop && has(S.rl) ? M.feel.loop : null; if (lp) { const L = M.info[M.roles[S.rl]].len; drive(S.rl, st.reload, lp[1] <= L ? tubeTime(st.reload, lp, L, S.shells) : null); } else drive(S.rl, st.reload); }
+        const tb = st.tube; if (tb && S.rl === "reload" && has("reload")) { const a = tb.intro, n = tb.need, t = tb.t; drive("reload", 0, t < a ? t : t < a + n * tb.beat ? a + (t - a) % tb.beat : a + tb.beat + (t - a - n * tb.beat)); }
+        else { const lp = M.feel.loop && has(S.rl) ? M.feel.loop : null; if (lp) { const L = M.info[M.roles[S.rl]].len; drive(S.rl, st.reload, lp[1] <= L ? tubeTime(st.reload, lp, L, S.shells) : null); } else drive(S.rl, st.reload); } }
       else {
         if (S.rl || S.swapping || (A.cur && A.cur.driven)) { S.rl = null; S.swapping = false; S.one = null; A.cur && (A.cur.driven = false, A.cur.ended = true); }
         if (first) { S.ads = false; oneShot("equip", { fade: 0 }); }
