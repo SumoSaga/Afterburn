@@ -33,7 +33,7 @@ const BASE = { kickUp: 55, kickSide: 17, kickRoll: 15, springK: 220, springD: 22
 function feelOf(gk, gltf) { const ex = (gltf.scene && gltf.scene.userData && gltf.scene.userData.gcg_weapon) || (gltf.asset && gltf.asset.extras && gltf.asset.extras.gcg_weapon) || null; let fromNode = null; if (!ex && gltf.scene) gltf.scene.traverse((o) => { if (!fromNode && o.userData && o.userData.gcg_weapon) fromNode = o.userData.gcg_weapon; });
   const g = ex || fromNode || {}, k = KICK[gk] || {}, num = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
   return { up: num(g.kickUp, k.up ?? BASE.kickUp), side: num(g.kickSide, k.side ?? BASE.kickSide), roll: num(g.kickRoll, k.roll ?? BASE.kickRoll), K: num(g.springK, BASE.springK), D: num(g.springD, BASE.springD),
-    sway: num(g.swayMaxDeg, BASE.swayMaxDeg), bob: num(g.bobScale, BASE.bobScale), fov: num(g.fov, BASE.fov), adsFov: num(g.adsFov, BASE.adsFov), raw: ex || fromNode, gameKind: typeof g.gameKind === "string" ? g.gameKind : null }; }
+    sway: num(g.swayMaxDeg, BASE.swayMaxDeg), bob: num(g.bobScale, BASE.bobScale), fov: num(g.fov, BASE.fov), adsFov: num(g.adsFov, BASE.adsFov), raw: ex || fromNode, mag: num(g.mag, 0), loop: Array.isArray(g.reloadLoop) && g.reloadLoop.length === 2 && +g.reloadLoop[1] > +g.reloadLoop[0] ? [+g.reloadLoop[0] / FPS, +g.reloadLoop[1] / FPS] : null, gameKind: typeof g.gameKind === "string" ? g.gameKind : null }; }
 const FPS = 30, BLEND = .08, GUN_FOV = 62;
 // the Firing Range's camera spring at half the Roblox spec (Hayden, 2026-12-01): degrees a second per shot, stiffness, damping
 const FEEL = { kickUp: 55, kickSide: 17, kickRoll: 15, springK: 220, springD: 22, swayMaxDeg: 4, swayGain: 2, swaySmooth: 12, bobScale: 1,
@@ -105,7 +105,10 @@ function act(i, slot) { const k = i + ":" + slot; let a = M.acts.get(k); if (!a)
 function play(role, o = {}) { if (!has(role)) return false; A.slot ^= 1; A.prev = A.cur; A.cur = { i: M.roles[role], role, t: o.t || 0, loop: !!o.loop, onEnd: o.onEnd || null, slot: A.slot, ended: false, driven: !!o.driven }; A.fade = 0; A.fadeDur = o.fade ?? BLEND; return true; }
 function adv(c, dt) { if (!c || c.driven) return; c.t += dt; const L = M.info[c.i].len; if (c.t >= L) { if (c.loop) c.t %= L; else { c.t = L; if (!c.ended) { c.ended = true; if (c === A.cur && c.onEnd) c.onEnd(); } } } }
 // a clip whose time is set by the game's own clock (reload, swap), so it always lands with the game
-function drive(role, u) { if (!has(role)) return; if (!A.cur || A.cur.role !== role || !A.cur.driven) play(role, { driven: true, fade: .06 }); A.cur.t = clamp(u, 0, 1) * M.info[A.cur.i].len; }
+function drive(role, u, at) { if (!has(role)) return; if (!A.cur || A.cur.role !== role || !A.cur.driven) play(role, { driven: true, fade: .06 }); const L = M.info[A.cur.i].len; A.cur.t = at != null ? clamp(at, 0, L) : clamp(u, 0, 1) * L; }
+// Tube reload (Scatter, Drumfire; gcg_weapon.reloadLoop [from, to] in frames): intro (0..a), one pass of the shell-load beat (a..b) per missing shell, then the outro (b..len).
+// The game's reload is one flat timer, so the whole sequence plays at one even speed that fits it.
+function tubeTime(u, lp, len, shells) { const [a, b] = lp, beat = b - a, nat = a + shells * beat + (len - b); let t = clamp(u, 0, 1) * nat; if (t < a) return t; t -= a; if (t < shells * beat) return a + (t % beat); return Math.min(len, b + t - shells * beat); }
 function pose() { if (!A.cur) return; const w = A.fadeDur > 0 ? clamp(A.fade / A.fadeDur, 0, 1) : 1; M.mixer.stopAllAction();
   const set = (c, wt) => { const a = act(c.i, c.slot), inf = M.info[c.i]; a.play(); a.setEffectiveWeight(wt); a.time = Math.min(inf.start / FPS + c.t, inf.end / FPS); };
   set(A.cur, w); if (A.prev && w < 1) set(A.prev, 1 - w); M.mixer.update(0); }
@@ -121,7 +124,7 @@ function oneShot(role, o = {}) { if (!has(role)) return false; S.one = role; ret
 
 export const EMBER = {
   cam: { p: 0, y: 0, r: 0 },   // added to the main camera: the clip's CamShake plus the shot spring
-  get loaded() { return !!VMS.carbine; }, get kinds() { return Object.keys(VMS); }, get shown() { return S.shown; },
+  get loaded() { return !!VMS.carbine; }, get kinds() { return Object.keys(VMS); }, get shown() { return S.shown; }, get clip() { return M && A.cur ? { name: M.info[A.cur.i].name, t: +A.cur.t.toFixed(3), len: M.info[A.cur.i].len, shells: S.shells || 0, loop: M.feel.loop } : null; },
   tpv: false,                  // third-person view of your own pilot (H)
   loadWeapon, loadPilot,
   look(sheen) { LOOK.sheen = sheen; for (const W of Object.values(VMS)) W.model.traverse((o) => { if (o.userData.mats) o.material = sheen ? o.userData.mats.sheen : o.userData.mats.toon; }); },
@@ -140,7 +143,8 @@ export const EMBER = {
     else {
       const first = !S.shown; S.shown = true; vmRoot.visible = true;
       if (st.swap >= 0) { S.swapping = true; S.rl = null; if (st.swap < .42) drive("holster", st.swap / .42); else drive("equip", (st.swap - .42) / .58); }
-      else if (st.reload >= 0) { if (!S.rl) S.rl = P && P.ammo <= 0 && has("reloadEmpty") ? "reloadEmpty" : "reload"; S.ads = false; S.one = null; drive(S.rl, st.reload); }
+      else if (st.reload >= 0) { if (!S.rl) { S.rl = !M.feel.loop && P && P.ammo <= 0 && has("reloadEmpty") ? "reloadEmpty" : "reload"; S.shells = clamp((M.feel.mag || 6) - (P ? Math.max(0, P.ammo) : 0), 1, 12); } S.ads = false; S.one = null;
+        const lp = M.feel.loop && has(S.rl) ? M.feel.loop : null; if (lp) { const L = M.info[M.roles[S.rl]].len; drive(S.rl, st.reload, lp[1] <= L ? tubeTime(st.reload, lp, L, S.shells) : null); } else drive(S.rl, st.reload); }
       else {
         if (S.rl || S.swapping || (A.cur && A.cur.driven)) { S.rl = null; S.swapping = false; S.one = null; A.cur && (A.cur.driven = false, A.cur.ended = true); }
         if (first) { S.ads = false; oneShot("equip", { fade: 0 }); }
