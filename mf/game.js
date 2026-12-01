@@ -911,7 +911,7 @@ addEventListener("keydown", (e) => { if (started && !panelOpen && e.ctrlKey) e.p
   if (e.code === "Tab" && started && !panelOpen) { toggleMap(); return; }
   if (MAP.on) { MAP.keys[e.code] = true; if (e.code === "KeyT") again(); return; }
   if (!active()) return; const code = e.code === "ControlLeft" ? "KeyC" : e.code; K[code] = true;
-  if (code === "Space") P.jumpBuf = .14; if (code === "KeyT") again(); if (code === "KeyH") EMBER.tpv = !EMBER.tpv; if (code === "KeyI") EMBER.inspect(); if (code === "KeyE" && P.dead <= 0) useKey(); if (code === "KeyV" && P.dead <= 0 && !P.titan) tryCallTitan();
+  if (code === "Space") P.jumpBuf = .14; if (code === "KeyT") again(); if (code === "KeyH") EMBER.tpv = !EMBER.tpv; if (code === "KeyJ") EMBER.toggleFeel(); if (code === "KeyI") EMBER.inspect(); if (code === "KeyE" && P.dead <= 0) useKey(); if (code === "KeyV" && P.dead <= 0 && !P.titan) tryCallTitan();
   if (code === "KeyB" && !e.repeat && P.titan) K._eject = true;
   if (code === "Space") K._dash = !!P.titan; if (code === "KeyF") { if (P.titan) K._pulse = true; else startKnife(); } if (P.titan && !e.repeat) { if (code === "KeyV") K._punch = true; if (code === "KeyQ") K._rockets = true; if (code === "KeyE") K._wall = true; if (code === "KeyX") K._core = true; if (code === "KeyC") K._smoke = true; } if (code === "KeyZ" && !e.repeat) pingTeam("a"); if (code === "KeyB" && !e.repeat && !P.titan) pingTeam("b"); if (code === "KeyG" && !P.titan) startNade();
   if (!P.titan && (code === "Digit1" || code === "Digit2" || code === "Digit3")) startSwap(code === "Digit1" ? 0 : code === "Digit2" ? 1 : 2); if (code === "KeyQ" && !P.titan && !e.repeat) useKit();
