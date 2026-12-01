@@ -27,7 +27,8 @@ import { setPilotModel } from "./figure.js";
 const ARSENAL = [
   { pre: "EmberAR", k: "carbine", label: "Ember AR" }, { pre: "Sidearm", k: "pistol", label: "Sidearm" },
   { pre: "Wasp", k: "smg", label: "Wasp" }, { pre: "Scatter", k: "shotgun", label: "Scatter" }, { pre: "Warden", k: "longrifle", label: "Warden" },
-  { pre: "Longbolt", k: "sniper", label: "Longbolt" }, { pre: "Anvil", k: "lmg", label: "Anvil" }, { pre: "Drumfire", k: "grenadier", label: "Drumfire" }];
+  { pre: "Longbolt", k: "sniper", label: "Longbolt" }, { pre: "Anvil", k: "lmg", label: "Anvil" }, { pre: "Drumfire", k: "grenadier", label: "Drumfire" },
+  { pre: "Flicker", k: "mpistol", label: "Flicker" }, { pre: "Brand", k: "revolver", label: "Brand" }];
 const KICK = { carbine: { up: 55, side: 17, roll: 15 }, pistol: { up: 45, side: 12, roll: 10 } }, LABEL = Object.fromEntries(ARSENAL.map((a) => [a.k, a.label]));
 const BASE = { kickUp: 55, kickSide: 17, kickRoll: 15, springK: 220, springD: 22, swayMaxDeg: 4, bobScale: 1, fov: 70, adsFov: 55 };
 function feelOf(gk, gltf) { const ex = (gltf.scene && gltf.scene.userData && gltf.scene.userData.gcg_weapon) || (gltf.asset && gltf.asset.extras && gltf.asset.extras.gcg_weapon) || null; let fromNode = null; if (!ex && gltf.scene) gltf.scene.traverse((o) => { if (!fromNode && o.userData && o.userData.gcg_weapon) fromNode = o.userData.gcg_weapon; });
