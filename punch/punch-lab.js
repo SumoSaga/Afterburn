@@ -40,7 +40,9 @@
     if (d.rate) { const b = h("button", "", d.rate < .2 ? "Burst of 8" : "Three in a row"); b.onclick = burst; row.append(b); }
     const rs = h("button", "", "Back to the shipped numbers"); rs.onclick = () => { PUNCH.resetSound(cur); drawSound(); }; row.append(rs); host.append(row);
     host.append(h("h2", "", "Where you hear it from"));
-    slider(host, "Distance", dist, 0, 150, 1, (v) => { dist = v; }, (v) => v <= 0 ? "close" : v + " m"); slider(host, "Side", side, -1, 1, .05, (v) => { side = v; }, (v) => v < -.05 ? "left" : v > .05 ? "right" : "ahead");
+    slider(host, "Distance", dist, 0, 900, 5, (v) => { dist = v; }, (v) => v <= 0 ? "close" : v + " m");
+    { const pr = h("div", "row"); pr.append(h("span", "note", "Jump to")); for (const m of [0, 10, 100, 400, 900]) { const b = h("button", dist === m ? "on" : "", m ? m + " m" : "close"); b.onclick = () => { dist = m; drawSound(); }; pr.append(b); } host.append(pr); }
+    if (d.layers.some((l) => l.space)) { const sr = h("div", "row"); sr.append(h("span", "note", "Space")); for (const sp of [null, "open", "urban", "room", "hall"]) { const b = h("button", (PUNCH.spaceForce || null) === sp ? "on" : "", sp || "auto (" + PUNCH.space + ")"); b.onclick = () => { PUNCH.spaceForce = sp; drawSound(); }; sr.append(b); } host.append(sr); } slider(host, "Side", side, -1, 1, .05, (v) => { side = v; }, (v) => v < -.05 ? "left" : v > .05 ? "right" : "ahead");
     host.append(h("h2", "", "The whole sound"));
     slider(host, "Yard echo", d.tail ?? 0, 0, 1.5, .05, (v) => { d.tail = v; save(); });
     if (d.duck != null) slider(host, "Duck others", d.duck, 0, 1, .05, (v) => { d.duck = v; save(); });
@@ -57,7 +59,7 @@
         const cv = h("canvas"); b.append(cv); wave(cv, PUNCH.buffers[[].concat(l.s)[0]]); }
       box.append(a, b); host.append(box); } }
   function drawMix() { const host = el.querySelector(".mixs"); host.innerHTML = ""; const ch = () => { PUNCH.applyMix(); PUNCH.saveMix(); };
-    for (const [k, n, mx] of [["master", "Master", 1.2], ["weapons", "Your weapons", 1.5], ["impacts", "Impacts", 1.5], ["world", "Enemy fire", 1.5], ["ui", "Hit feedback", 1.5], ["voice", "Voices", 1.5], ["ambience", "Ambience", 2], ["tail", "Yard echo", 2], ["duck", "Ducking", 1.5], ["sub", "Sub thump", 1.5]]) slider(host, n, S[k], 0, mx, .01, (v) => { S[k] = v; ch(); }); }
+    for (const [k, n, mx] of [["master", "Master", 1.2], ["weapons", "Your weapons", 1.5], ["impacts", "Impacts", 1.5], ["world", "Enemy fire", 1.5], ["ui", "Hit feedback", 1.5], ["voice", "Voices", 1.5], ["ambience", "Ambience", 2], ["foley", "Your movement", 1.5], ["tail", "Yard echo", 2], ["duck", "Ducking", 1.5], ["sub", "Sub thump", 1.5]]) slider(host, n, S[k], 0, mx, .01, (v) => { S[k] = v; ch(); }); }
   function tick() { raf = requestAnimationFrame(tick); const m = PUNCH.meter; if (!m) return; const d = tick.d ??= new Float32Array(m.fftSize); m.getFloatTimeDomainData(d); let p = 0; for (let i = 0; i < d.length; i++) p = Math.max(p, Math.abs(d[i]));
     tick.p = Math.max(p, (tick.p || 0) * .93); el.querySelector(".peak").style.width = Math.min(100, tick.p * 100) + "%"; el.querySelector(".sq").style.width = Math.min(100, -PUNCH.reduction * 5) + "%"; el.querySelector(".sqn").textContent = "Compressor is squeezing by " + fmt(-PUNCH.reduction, 1) + " dB"; }
   function make() { const st = h("style"); st.textContent = CSS; document.head.append(st); el = h("div"); el.id = "plab";

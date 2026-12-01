@@ -100,9 +100,24 @@
       if (v.alive && d < 55) { if (!s.loop || !s.loop.live) s.loop = PUNCH.loop(kind, { pos: [v.pos.x, 1.2, v.pos.z], gain: 0 }); s.loop.set({ pos: [v.pos.x, 1.2, v.pos.z], gain: 1, pitch: 1 + Math.min(.35, m / Math.max(dt, .001) * .04) }); }
       else if (s.loop && s.loop.live) { s.loop.stop(.6); s.loop = null; } } }
 
+  /* ---------- the pilot's own movement (v0.6): steps by surface and pace, landings, slides, wall-run steps, the jumpkit ---------- */
+  const fo = D.fo = { walk: 0, air: 0, vy: 0, slid: false, canD: true, was: true, x: null, z: null, surf: "dirt" };
+  function surfAt(x, y, z) { const gh = M.groundH ? M.groundH(x, z) : 0; if (y - gh < .25) return "dirt"; return (Math.floor(x / 6) + Math.floor(z / 6)) & 1 ? "metal" : "concrete"; }   // same rule as the game's bullet impacts
+  function foley(dt) { const P = M.P; if (!P || !P.pos || P.titan || P.seq || P.dead > 0 || P.mantle) { fo.air = 0; fo.walk = 0; fo.was = true; fo.x = null; return; }
+    const hs = Math.hypot(P.vel.x, P.vel.z), surf = P.grounded ? (fo.surf = surfAt(P.pos.x, P.pos.y, P.pos.z)) : fo.surf, solid = surf === "dirt" ? "fs_land_dirt" : "fs_land_hard";
+    let moved = fo.x == null ? 0 : Math.hypot(P.pos.x - fo.x, P.pos.z - fo.z); fo.x = P.pos.x; fo.z = P.pos.z; if (moved > 12) moved = 0;   // strides follow the ground actually covered, whatever the frame rate
+    if (P.grounded) {
+      if (!fo.was && fo.air > .3 && fo.vy < -5) { sfx(solid, { gain: Math.max(.45, Math.min(1.4, -fo.vy / 13)) }); fo.walk = 0; }
+      fo.air = 0;
+      if (P.sliding) { if (!fo.slid) sfx("fs_slide", { gain: Math.max(.6, Math.min(1.2, hs / 10)) }); fo.slid = true; fo.walk = 0; }
+      else { fo.slid = false; if (hs > 1) { fo.walk += moved; const stride = hs > 9 ? 2.5 : hs > 5 ? 2 : 1.4; if (fo.walk >= stride) { fo.walk -= stride; sfx("fs_" + surf, { gain: Math.max(.3, Math.min(1.1, hs / 9)), pitch: hs > 9 ? 1.04 : 1 }); } } } }
+    else if (P.wall) { fo.air = 0; fo.walk += moved; if (fo.walk >= 1.8) { fo.walk = 0; sfx("fs_" + (surf === "dirt" ? "concrete" : surf), { gain: .75, pitch: 1.05 }); } }
+    else { if (fo.was && P.vel.y > 3) sfx("fs_" + surf, { gain: .55, pitch: .95 }); fo.air += dt; fo.vy = P.vel.y; if (fo.canD && !P.canDouble) sfx("fs_jumpkit"); }
+    fo.canD = P.canDouble; fo.was = P.grounded || !!P.wall; }
+
   function step(dt) { if (!D.on || !PUNCH.ready) return; M = root.__mf; if (!M || !M.B || !M.P) return; clock += dt;
     try { if (!F || (M.B.time < (F.time ?? 0) - .5)) { F = fresh(); for (const k in cool) delete cool[k]; if (reactor) { reactor.stop(.3); reactor = null; } bootT = 0; } F.time = M.B.time;
-      ambience(dt); if (!M.started) return; match(); titans(dt); units(dt); PUNCH.pump(); }
+      ambience(dt); if (!M.started) return; match(); titans(dt); units(dt); foley(dt); PUNCH.pump(); }
     catch (e) { if (D.errors++ < 3) console.warn("[punch director]", e); } }
   function tick(now) { root.requestAnimationFrame(tick); const dt = Math.min(.1, (now - last) / 1000 || 0); last = now; if (!D.manual) step(dt); }
   D.step = step; root.requestAnimationFrame(tick);
