@@ -1,5 +1,5 @@
 /* Afterburn: the studio's exported assets, worn in the browser build.
-   - The Ember AR viewmodel (EmberAR_Viewmodel.glb from the Blender pipeline): the rifle, arms and hands with their 13
+   - Viewmodels: EmberAR_Viewmodel.glb on the Assault Rifle and Sidearm_Viewmodel.glb on the Sidearm (pistol), each: the rifle, arms and hands with their 13
      clips, played from the game's own state (fire, aim, reload, swap, sprint). It takes the Assault Rifle's place in
      first person; grenades, the knife and kits still use the built hands. Its CamShake joint and a camera spring kick
      the view on shots at the Firing Range's 50% values; its MuzzleFlash cards, Muzzle and EjectPort drive the flash and
@@ -8,7 +8,7 @@
      the figure knows (run, sprint, crouch, slide, jump, double jump, wall run) carries over. Press H for a
      third-person view of your own pilot.
    Nothing is copied into the repository. Click "Link Animation/Exports folder" (Chrome or Edge) and pick the Exports
-   folder on this computer: the game reads the two canonical exports from it on every visit and swaps in a newer save
+   folder on this computer: the game reads the canonical exports from it on every visit and swaps in a newer save
    within a few seconds, so each re-export shows up as it does in the labs. A host page can hand them over instead
    through window.AB_ASSETS ({ get(name), watch(name, cb) }), and a .glb dropped on the page loads too (one with a camera
    is a viewmodel, one without is the pilot).
@@ -19,6 +19,8 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { VM } from "./hands.js";
 import { setPilotModel } from "./figure.js";
 
+// each weapon's camera spring per shot (degrees a second): the Ember AR at the Range's 50% values, the sidearm lighter (Range v10)
+const KICK = { carbine: { up: 55, side: 17, roll: 15 }, pistol: { up: 45, side: 12, roll: 10 } }, LABEL = { carbine: "Ember AR", pistol: "Sidearm" };
 const FPS = 30, BLEND = .08, HIP_FOV = 70, ADS_FOV = 55, GUN_FOV = 62;
 // the Firing Range's camera spring at half the Roblox spec (Hayden, 2026-12-01): degrees a second per shot, stiffness, damping
 const FEEL = { kickUp: 55, kickSide: 17, kickRoll: 15, springK: 220, springD: 22, swayMaxDeg: 4, swayGain: 2, swaySmooth: 12, bobScale: 1,
@@ -31,9 +33,9 @@ const ROLES = { equip: ["equip", "draw", "deploy"], idle: ["idle"], inspect: ["i
 const tag = document.createElement("div");
 tag.style.cssText = "position:fixed;left:10px;bottom:8px;z-index:50;font:11px ui-monospace,Menlo,monospace;color:#e8e2d0;text-shadow:0 1px 2px #000;pointer-events:none;opacity:.85;white-space:pre";
 document.body.appendChild(tag);
-const status = { vm: "Ember AR: waiting", pilot: "Pilot: waiting", note: "" };
+const status = { carbine: "Ember AR: waiting", pistol: "Sidearm: waiting", pilot: "Pilot: waiting", note: "" };
 const when = (iso) => { try { return iso ? new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""; } catch (e) { return ""; } };
-function showStatus() { tag.textContent = [status.vm, status.pilot, status.note].filter(Boolean).join("\n"); }
+function showStatus() { tag.textContent = [status.carbine, status.pistol, status.pilot, status.note].filter(Boolean).join("\n"); }
 let noteT = 0; function note(s) { status.note = s; showStatus(); clearTimeout(noteT); noteT = setTimeout(() => { status.note = ""; showStatus(); }, 6000); }
 showStatus();
 
@@ -41,7 +43,8 @@ showStatus();
 let envTex = null; try { const pm = new THREE.PMREMGenerator(renderer); envTex = pm.fromScene(new RoomEnvironment(), .04).texture; } catch (e) {}
 const vmRoot = new THREE.Group(); vmRoot.matrixAutoUpdate = false; vmRoot.visible = false; gunScene.add(vmRoot);
 const vmLight = new THREE.PointLight("#ffb050", 0, 8, 1.5); gunScene.add(vmLight);
-let M = null;   // the loaded weapon: { gltf, model, mixer, info, roles, camShake, flashNode, muzzle, eject, embers, fileCamInv, acts }
+const VMS = {};   // game gun kind -> loaded viewmodel
+let M = null;   // the one in hand: { gltf, model, mixer, info, roles, camShake, flashNode, muzzle, eject, embers, fileCamInv, acts }
 // marks a material as "what the pilot holds" for the pixel pass (alpha .6), like gunMat in engine.js
 const held = (m, key) => { const was = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => { if (was) was.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>\n  gl_FragColor.a = 0.6;"); }; m.customProgramCacheKey = () => "emHeld" + key; m.transparent = false; return m; };
 const LOOK = { sheen: true };
@@ -68,16 +71,16 @@ function mapRoles(anims) { const ns = anims.map((a) => a.name || ""); let p = ns
   return roles; }
 
 async function parse(buf) { return await new Promise((res, rej) => new GLTFLoader().parse(buf, "", res, rej)); }
-async function loadWeapon(buf, meta = {}) {
+async function loadWeapon(buf, meta = {}, gk = "carbine") {
   const gltf = await parse(buf), fc = gltf.cameras && gltf.cameras[0]; if (!fc) throw new Error("no camera in the file, so it isn't a first-person viewmodel");
   const model = gltf.scene; model.updateMatrixWorld(true); fc.updateMatrixWorld(true);
-  if (M) { vmRoot.remove(M.model); M.mixer.stopAllAction(); }
+  const old = VMS[gk]; if (old) { vmRoot.remove(old.model); old.mixer.stopAllAction(); }
   vmRoot.add(model); const { embers, flashNode } = prep(model);
   const nodes = new Map(); for (const a of gltf.animations) for (const t of a.tracks) { const n = t.name.slice(0, t.name.lastIndexOf(".")); if (!nodes.has(n)) { const o = model.getObjectByName(n); if (o) nodes.set(n, { o, q: o.quaternion.clone() }); } }
-  M = { gltf, model, mixer: new THREE.AnimationMixer(model), info: gltf.animations.map(clipInfo), roles: mapRoles(gltf.animations), camShake: nodes.get("CamShake") || null, flashNode, embers,
+  const W = { gk, feel: KICK[gk] || KICK.carbine, gltf, model, mixer: new THREE.AnimationMixer(model), info: gltf.animations.map(clipInfo), roles: mapRoles(gltf.animations), camShake: nodes.get("CamShake") || null, flashNode, embers,
     muzzle: model.getObjectByName("Muzzle"), eject: model.getObjectByName("EjectPort"), fileCamInv: fc.matrixWorld.clone().invert(), acts: new Map(), meta };
-  A.cur = A.prev = null; S.shown = false;
-  status.vm = "Ember AR: " + (meta.title || "local file") + (meta.modifiedTime ? ", saved " + when(meta.modifiedTime) : "") + " (" + gltf.animations.length + " clips)"; showStatus();
+  model.visible = false; VMS[gk] = W; if (M === old) { M = null; A.cur = A.prev = null; S.shown = false; }
+  status[gk] = LABEL[gk] + ": " + (meta.title || "local file") + (meta.modifiedTime ? ", saved " + when(meta.modifiedTime) : "") + " (" + gltf.animations.length + " clips)"; showStatus();
 }
 
 /* ---------- clip player: the current clip and the one fading out (as in the Firing Range) ---------- */
@@ -103,19 +106,20 @@ function oneShot(role, o = {}) { if (!has(role)) return false; S.one = role; ret
 
 export const EMBER = {
   cam: { p: 0, y: 0, r: 0 },   // added to the main camera: the clip's CamShake plus the shot spring
-  get loaded() { return !!M; }, get shown() { return S.shown; },
+  get loaded() { return !!VMS.carbine; }, get kinds() { return Object.keys(VMS); }, get shown() { return S.shown; },
   tpv: false,                  // third-person view of your own pilot (H)
   loadWeapon, loadPilot,
-  look(sheen) { LOOK.sheen = sheen; if (M) M.model.traverse((o) => { if (o.userData.mats) o.material = sheen ? o.userData.mats.sheen : o.userData.mats.toon; }); },
+  look(sheen) { LOOK.sheen = sheen; for (const W of Object.values(VMS)) W.model.traverse((o) => { if (o.userData.mats) o.material = sheen ? o.userData.mats.sheen : o.userData.mats.toon; }); },
   inspect() { if (S.shown && !S.one && !S.ads && !S.rl) oneShot("inspect"); },
   // the game calls VM.kick on every shot; a carbine shot while the Ember AR is up plays the fire clip and kicks the spring
   shot(k) { if (!S.shown || k <= 0) return; S.lastFire = S.clock; const ads = S.ads, role = ads && has("adsFire") ? "adsFire" : "fire"; oneShot(role, { fade: .02 });
-    const kk = (ads ? .6 : 1) * Math.PI / 180; spring.vp += rnd(.82, 1.18) * FEEL.kickUp * kk; spring.vy += rnd(-1, 1) * FEEL.kickSide * kk; spring.vr += rnd(-1, 1) * FEEL.kickRoll * kk;
+    const kk = (ads ? .6 : 1) * Math.PI / 180; const K = M.feel; spring.vp += rnd(.82, 1.18) * K.up * kk; spring.vy += rnd(-1, 1) * K.side * kk; spring.vr += rnd(-1, 1) * K.roll * kk;
     muzzleFlash(); ejectCasing(); },
   /* st is the game's VS (see hands.js VM.step); returns true when the Ember AR is drawn in place of the built hands */
   step(dt, st, P) { S.clock += dt;
     for (let s = 0; s < 4; s++) { const h = dt / 4; for (const [x, v] of [["p", "vp"], ["y", "vy"], ["r", "vr"]]) { spring[v] += (-FEEL.springK * spring[x] - FEEL.springD * spring[v]) * h; spring[x] += spring[v] * h; } }
-    const want = !!M && st.visible && !EMBER.tpv && st.kind === "carbine" && !(st.nade >= 0) && !(st.melee >= 0) && !(st.kit >= 0);
+    const nm = VMS[st.kind] || null; if (nm !== M) { if (M) M.model.visible = false; M = nm; A.cur = A.prev = null; S.one = null; S.ads = false; if (M) M.model.visible = true; if (!M && S.shown) { S.shown = false; vmRoot.visible = false; gunCam.fov = GUN_FOV; gunCam.updateProjectionMatrix(); } }
+    const want = !!M && st.visible && !EMBER.tpv && !(st.nade >= 0) && !(st.melee >= 0) && !(st.kit >= 0);
     let shake = null;
     if (!want) { if (S.shown) { S.shown = false; vmRoot.visible = false; gunCam.fov = GUN_FOV; gunCam.updateProjectionMatrix(); } }
     else {
@@ -189,16 +193,16 @@ async function loadPilot(buf, meta = {}) {
 EMBER.pilotV = 0;
 
 /* ---------- where the files come from ---------- */
-const NAMES = { vm: "EmberAR_Viewmodel.glb", pilot: "Pilot_EmberJumper.glb" };
-async function take(kind, buf, meta) { try { if (kind === "vm") await loadWeapon(buf, meta); else await loadPilot(buf, meta); return true; }
-  catch (e) { console.warn("[ember] " + kind, e); note((kind === "vm" ? "Ember AR" : "Pilot") + " didn't load: " + (e && e.message || e)); if (kind === "vm") status.vm = "Ember AR: not loaded"; else status.pilot = "Pilot: not loaded"; showStatus(); return false; } }
+// what each canonical export is worn as: a game gun kind (its viewmodel) or the pilot
+const FILES = [{ k: "carbine", name: "EmberAR_Viewmodel.glb" }, { k: "pistol", name: "Sidearm_Viewmodel.glb" }, { k: "pilot", name: "Pilot_EmberJumper.glb" }];
+const label = (k) => LABEL[k] || "Pilot", say = (k, m) => { status[k] = label(k) + ": " + m; showStatus(); };
+async function take(k, buf, meta) { try { if (k === "pilot") await loadPilot(buf, meta); else await loadWeapon(buf, meta, k); return true; }
+  catch (e) { console.warn("[ember] " + k, e); note(label(k) + " didn't load: " + (e && e.message || e)); say(k, "not loaded"); return false; } }
 async function boot() {
   const H = window.AB_ASSETS;
   if (H && H.get) {
-    status.vm = "Ember AR: reading Drive…"; status.pilot = "Pilot: reading Drive…"; showStatus();
-    for (const kind of ["vm", "pilot"]) H.get(NAMES[kind]).then((r) => { if (r) take(kind, r.buf, r.meta); else { if (kind === "vm") status.vm = "Ember AR: " + NAMES.vm + " not found"; else status.pilot = "Pilot: " + NAMES.pilot + " not found"; showStatus(); } })
-      .catch((e) => { const m = (e && e.message) || String(e); if (kind === "vm") status.vm = "Ember AR: " + m; else status.pilot = "Pilot: " + m; showStatus(); });
-    if (H.watch) for (const kind of ["vm", "pilot"]) H.watch(NAMES[kind], async (r) => { if (await take(kind, r.buf, r.meta)) note("Newer " + r.meta.title + " loaded (saved " + when(r.meta.modifiedTime) + ")"); });
+    for (const F of FILES) { say(F.k, "reading Drive…"); H.get(F.name).then((r) => { if (r) take(F.k, r.buf, r.meta); else say(F.k, F.name + " not found"); }).catch((e) => say(F.k, (e && e.message) || String(e)));
+      if (H.watch) H.watch(F.name, async (r) => { if (await take(F.k, r.buf, r.meta)) note("Newer " + r.meta.title + " loaded (saved " + when(r.meta.modifiedTime) + ")"); }); }
   } else linkBoot();
 }
 
@@ -213,13 +217,13 @@ const btn = document.createElement("button");
 btn.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:60;font:600 12px system-ui,sans-serif;background:#f2a046;color:#14110e;border:0;border-radius:6px;padding:8px 12px;cursor:pointer;box-shadow:0 2px 8px #0008";
 btn.hidden = true; document.body.appendChild(btn);
 let dir = null; const stamp = {};
-async function readFrom(d, kind, quiet) { try { const f = await (await d.getFileHandle(NAMES[kind])).getFile(); if (stamp[kind] === f.lastModified) return false; const first = stamp[kind] == null; stamp[kind] = f.lastModified;
-    const ok = await take(kind, await f.arrayBuffer(), { title: f.name, modifiedTime: new Date(f.lastModified).toISOString() }); if (ok && !first && !quiet) note("Newer " + f.name + " loaded"); return ok; }
-  catch (e) { if (kind === "vm") status.vm = "Ember AR: " + NAMES.vm + " not in the linked folder"; else status.pilot = "Pilot: " + NAMES.pilot + " not in the linked folder"; showStatus(); return false; } }
-async function useDir(d) { dir = d; btn.hidden = true; await readFrom(d, "vm", true); await readFrom(d, "pilot", true); }
-setInterval(() => { if (dir && document.visibilityState === "visible") { readFrom(dir, "vm"); readFrom(dir, "pilot"); } }, 3000);
+async function readFrom(d, F, quiet) { try { const f = await (await d.getFileHandle(F.name)).getFile(); if (stamp[F.k] === f.lastModified) return false; const first = stamp[F.k] == null; stamp[F.k] = f.lastModified;
+    const ok = await take(F.k, await f.arrayBuffer(), { title: f.name, modifiedTime: new Date(f.lastModified).toISOString() }); if (ok && !first && !quiet) note("Newer " + f.name + " loaded"); return ok; }
+  catch (e) { if (stamp[F.k] == null) say(F.k, F.name + " not in the linked folder"); return false; } }
+async function useDir(d) { dir = d; btn.hidden = true; for (const F of FILES) await readFrom(d, F, true); }
+setInterval(() => { if (dir && document.visibilityState === "visible") for (const F of FILES) readFrom(dir, F); }, 3000);
 async function linkBoot() {
-  status.vm = "Ember AR: drop EmberAR_Viewmodel.glb on the page" + (window.showDirectoryPicker ? ", or link the Exports folder" : ""); status.pilot = "Pilot: drop Pilot_EmberJumper.glb on the page"; showStatus();
+  for (const F of FILES) say(F.k, window.showDirectoryPicker ? "link the Exports folder (button, bottom right)" : "drop " + F.name + " on the page");
   if (!window.showDirectoryPicker) return;
   let saved = null; try { saved = await IDB.get("exports"); } catch (e) {}
   if (saved) { let p = "prompt"; try { p = await saved.queryPermission({ mode: "read" }); } catch (e) {}
@@ -232,5 +236,5 @@ async function linkBoot() {
 addEventListener("dragover", (e) => { if (e.dataTransfer && [...e.dataTransfer.items].some((i) => i.kind === "file")) e.preventDefault(); });
 addEventListener("drop", async (e) => { const fs = [...(e.dataTransfer ? e.dataTransfer.files : [])].filter((f) => /\.glb$/i.test(f.name)); if (!fs.length) return; e.preventDefault();
   for (const f of fs) { const buf = await f.arrayBuffer(); let cam = false; try { const dv = new DataView(buf), len = dv.getUint32(12, true); cam = !!(JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, len))).cameras || []).length; } catch (err) {}
-    await take(cam ? "vm" : "pilot", buf, { title: f.name, modifiedTime: f.lastModified ? new Date(f.lastModified).toISOString() : "" }); } });
+    await take(!cam ? "pilot" : /sidearm|pistol/i.test(f.name) ? "pistol" : "carbine", buf, { title: f.name, modifiedTime: f.lastModified ? new Date(f.lastModified).toISOString() : "" }); } });
 boot();
