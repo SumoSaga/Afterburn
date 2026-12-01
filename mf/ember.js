@@ -24,11 +24,15 @@ import { setPilotModel } from "./figure.js";
    redesign's stats come from the vault's Pilot Arsenal, the same as the game's own, so the game keeps its numbers (mag,
    fire rate, auto); a file's glTF extra gcg_weapon sets only how it feels here (kick, spring, sway, bob, fov, adsFov),
    and a gcg_weapon.gameKind can point it at another game weapon. */
+// the anti-Titan exports name the game's ATW keys; the game asks for these gun kinds
+const AT_KIND = { rail: "charge", seeker: "seeker", arc: "arccannon", mag: "maglauncher" };
 const ARSENAL = [
   { pre: "EmberAR", k: "carbine", label: "Ember AR" }, { pre: "Sidearm", k: "pistol", label: "Sidearm" },
   { pre: "Wasp", k: "smg", label: "Wasp" }, { pre: "Scatter", k: "shotgun", label: "Scatter" }, { pre: "Warden", k: "longrifle", label: "Warden" },
   { pre: "Longbolt", k: "sniper", label: "Longbolt" }, { pre: "Anvil", k: "lmg", label: "Anvil" }, { pre: "Drumfire", k: "grenadier", label: "Drumfire" },
-  { pre: "Flicker", k: "mpistol", label: "Flicker" }, { pre: "Brand", k: "revolver", label: "Brand" }];
+  { pre: "Flicker", k: "mpistol", label: "Flicker" }, { pre: "Brand", k: "revolver", label: "Brand" },
+  // anti-Titan weapons, keyed by the game's gun kind for each (rail, seeker, arc, mag)
+  { pre: "Railspike", k: "charge", label: "Railspike" }, { pre: "Skyhook", k: "seeker", label: "Skyhook" }, { pre: "Arcwell", k: "arccannon", label: "Arcwell" }, { pre: "Twinmag", k: "maglauncher", label: "Twinmag" }];
 const KICK = { carbine: { up: 55, side: 17, roll: 15 }, pistol: { up: 45, side: 12, roll: 10 } }, LABEL = Object.fromEntries(ARSENAL.map((a) => [a.k, a.label]));
 const BASE = { kickUp: 55, kickSide: 17, kickRoll: 15, springK: 220, springD: 22, swayMaxDeg: 4, bobScale: 1, fov: 70, adsFov: 55 };
 function feelOf(gk, gltf) { const ex = (gltf.scene && gltf.scene.userData && gltf.scene.userData.gcg_weapon) || (gltf.asset && gltf.asset.extras && gltf.asset.extras.gcg_weapon) || null; let fromNode = null; if (!ex && gltf.scene) gltf.scene.traverse((o) => { if (!fromNode && o.userData && o.userData.gcg_weapon) fromNode = o.userData.gcg_weapon; });
@@ -41,7 +45,8 @@ const FEEL = { kickUp: 55, kickSide: 17, kickRoll: 15, springK: 220, springD: 22
   tuck: .6 };   // Firing Range v9 tuck: a roll of .35·k rad about the view axis and a pull back of .12·k studs, so the barrel stays on the crosshair
 const rnd = (a, b) => a + Math.random() * (b - a);
 const ROLES = { equip: ["equip", "draw", "deploy"], idle: ["idle"], inspect: ["inspect"], fire: ["fire", "shoot"], reload: ["reload"], reloadEmpty: ["reloadempty", "reload_empty"],
-  adsIn: ["ads_in", "aimin", "aim_in"], adsIdle: ["ads_idle", "aimidle", "aim_idle"], adsFire: ["ads_fire", "aimfire", "aim_fire"], adsOut: ["ads_out", "aimout", "aim_out"], sprint: ["sprint", "run"], holster: ["holster", "stow"], showcase: ["showcase"] };
+  adsIn: ["ads_in", "aimin", "aim_in"], adsIdle: ["ads_idle", "aimidle", "aim_idle"], adsFire: ["ads_fire", "aimfire", "aim_fire"], adsOut: ["ads_out", "aimout", "aim_out"], sprint: ["sprint", "run"], holster: ["holster", "stow"], showcase: ["showcase"],
+  charge: ["charge"], adsCharge: ["ads_charge", "aim_charge"], lockStart: ["lockstart", "lock_start"], lock: ["lock"], lockEnd: ["lockend", "lock_end"] };
 
 /* ---------- status line (bottom left), so you can see which export is in ---------- */
 const tag = document.createElement("div");
@@ -83,12 +88,12 @@ function prep(model) {
 function clipInfo(a) { let tmin = Infinity; for (const t of a.tracks) if (t.times.length) tmin = Math.min(tmin, t.times[0]); if (!isFinite(tmin)) tmin = 0; const start = Math.round(tmin * FPS), end = Math.max(start + 1, Math.round(a.duration * FPS)); return { start, end, len: (end - start) / FPS }; }
 function mapRoles(anims) { const ns = anims.map((a) => a.name || ""); let p = ns[0] || ""; for (const n of ns) while (!n.startsWith(p)) p = p.slice(0, -1); const c = p.lastIndexOf("_"), pre = ns.length > 1 && c >= 0 ? p.slice(0, c + 1) : "";
   const short = ns.map((n) => (pre && n.startsWith(pre) ? n.slice(pre.length) : n).toLowerCase()), roles = {};
-  for (const [role, want] of Object.entries(ROLES)) { let i = short.findIndex((s) => want.includes(s)); if (i < 0) i = short.findIndex((s) => want.some((w) => s.endsWith(w)) && !(/^(fire|idle)$/.test(role) && s.includes("ads")) && !(role === "reload" && s.includes("empty"))); if (i >= 0) roles[role] = i; }
+  for (const [role, want] of Object.entries(ROLES)) { let i = short.findIndex((s) => want.includes(s)); if (i < 0) i = short.findIndex((s) => want.some((w) => s.endsWith(w)) && !(/^(fire|idle|charge)$/.test(role) && s.includes("ads")) && !(role === "reload" && s.includes("empty"))); if (i >= 0) roles[role] = i; }
   return roles; }
 
 async function parse(buf) { return await new Promise((res, rej) => new GLTFLoader().parse(buf, "", res, rej)); }
 async function loadWeapon(buf, meta = {}, gk0 = "carbine") {
-  const gltf = await parse(buf), feel = feelOf(gk0, gltf), gk = feel.gameKind || gk0, fc = gltf.cameras && gltf.cameras[0]; if (!fc) throw new Error("no camera in the file, so it isn't a first-person viewmodel");
+  const gltf = await parse(buf), feel = feelOf(gk0, gltf), gk = AT_KIND[feel.gameKind] || feel.gameKind || gk0, fc = gltf.cameras && gltf.cameras[0]; if (!fc) throw new Error("no camera in the file, so it isn't a first-person viewmodel");
   const model = gltf.scene; model.updateMatrixWorld(true); fc.updateMatrixWorld(true);
   const old = VMS[gk]; if (old) { vmRoot.remove(old.model); old.mixer.stopAllAction(); }
   vmRoot.add(model); const { embers, flashNode } = prep(model);
@@ -139,23 +144,25 @@ export const EMBER = {
   /* st is the game's VS (see hands.js VM.step); returns true when the Ember AR is drawn in place of the built hands */
   step(dt, st, P) { S.clock += dt;
     for (let s = 0; s < 4; s++) { const h = dt / 4; for (const [x, v] of [["p", "vp"], ["y", "vy"], ["r", "vr"]]) { spring[v] += (-(M ? M.feel.K : 220) * spring[x] - (M ? M.feel.D : 22) * spring[v]) * h; spring[x] += spring[v] * h; } }
-    const nm = VMS[st.kind] || null; if (nm !== M) { if (M) M.model.visible = false; M = nm; A.cur = A.prev = null; S.one = null; S.ads = false; if (M) M.model.visible = true; if (!M && S.shown) { S.shown = false; vmRoot.visible = false; gunCam.fov = GUN_FOV; gunCam.updateProjectionMatrix(); } }
+    const nm = VMS[st.kind] || null; if (nm !== M) { if (M) M.model.visible = false; M = nm; A.cur = A.prev = null; S.one = null; S.ads = false; S.lk = false; if (M) M.model.visible = true; if (!M && S.shown) { S.shown = false; vmRoot.visible = false; gunCam.fov = GUN_FOV; gunCam.updateProjectionMatrix(); } }
     const want = !!M && st.visible && !EMBER.tpv && !(st.nade >= 0) && !(st.melee >= 0) && !(st.kit >= 0);
     let shake = null;
     if (!want) { if (S.shown) { S.shown = false; vmRoot.visible = false; gunCam.fov = GUN_FOV; gunCam.updateProjectionMatrix(); } }
     else {
       const first = !S.shown; S.shown = true; vmRoot.visible = true;
       if (st.swap >= 0) { S.swapping = true; S.rl = null; if (st.swap < .42) drive("holster", st.swap / .42); else drive("equip", (st.swap - .42) / .58); }
-      else if (st.reload >= 0) { if (!S.rl) { S.rl = !M.feel.loop && P && P.ammo <= 0 && has("reloadEmpty") ? "reloadEmpty" : "reload"; S.shells = clamp((M.feel.mag || 6) - (P ? Math.max(0, P.ammo) : 0), 1, 12); } S.ads = false; S.one = null;
+      else if (st.reload >= 0) { if (!S.rl) { S.rl = !M.feel.loop && (st.ammo != null ? st.ammo : P ? P.ammo : 1) <= 0 && has("reloadEmpty") ? "reloadEmpty" : "reload"; S.shells = clamp((M.feel.mag || 6) - (P ? Math.max(0, P.ammo) : 0), 1, 12); } S.ads = false; S.one = null;
         const tb = st.tube; if (tb && S.rl === "reload" && has("reload")) { const a = tb.intro, n = tb.need, t = tb.t; drive("reload", 0, t < a ? t : t < a + n * tb.beat ? a + (t - a) % tb.beat : a + tb.beat + (t - a - n * tb.beat)); }
         else { const lp = M.feel.loop && has(S.rl) ? M.feel.loop : null; if (lp) { const L = M.info[M.roles[S.rl]].len; drive(S.rl, st.reload, lp[1] <= L ? tubeTime(st.reload, lp, L, S.shells) : null); } else drive(S.rl, st.reload); } }
+      else if (st.charge > 0 && st.kind === "charge" && has("charge")) { S.rl = null; S.swapping = false; S.one = null; S.ads = st.ads > .5; drive(S.ads && has("adsCharge") ? "adsCharge" : "charge", st.charge); }
       else {
         if (S.rl || S.swapping || (A.cur && A.cur.driven)) { S.rl = null; S.swapping = false; S.one = null; A.cur && (A.cur.driven = false, A.cur.ended = true); }
         if (first) { S.ads = false; oneShot("equip", { fade: 0 }); }
         const adsNow = S.ads ? st.ads > .4 : st.ads > .6;
         if (adsNow !== S.ads) { S.ads = adsNow; if (S.one !== "fire" && S.one !== "adsFire" || S.clock - S.lastFire > .12) { if (!oneShot(adsNow ? "adsIn" : "adsOut")) S.one = null; } }
         if ((S.one === "inspect" || S.one === "showcase") && (sprinting(st) || st.firing || S.ads)) S.one = null;
-        if (!S.one) { const r = baseRole(st); if (!A.cur || A.cur.role !== r || A.cur.ended) play(r, { loop: true }); }
+        if (has("lock")) { if (st.charge > 0 && !S.lk) { S.lk = true; if (!oneShot("lockStart")) S.one = null; } else if (!(st.charge > 0) && S.lk) { S.lk = false; if (S.one !== "fire" && S.one !== "adsFire") { if (!oneShot("lockEnd")) S.one = null; } } }
+        if (!S.one) { const r = S.lk && has("lock") ? "lock" : baseRole(st); if (!A.cur || A.cur.role !== r || A.cur.ended) play(r, { loop: true }); }
       }
       A.fade += dt; adv(A.prev, dt); adv(A.cur, dt); pose();
       if (M.camShake) { const d = M.camShake.q.clone().invert().multiply(M.camShake.o.quaternion); shake = new THREE.Euler().setFromQuaternion(d, "YXZ"); }
