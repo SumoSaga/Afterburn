@@ -42,12 +42,40 @@ const BASE = { kickUp: 55, kickSide: 17, kickRoll: 15, springK: 220, springD: 22
 function feelOf(gk, gltf) { const ex = (gltf.scene && gltf.scene.userData && gltf.scene.userData.gcg_weapon) || (gltf.asset && gltf.asset.extras && gltf.asset.extras.gcg_weapon) || null; let fromNode = null; if (!ex && gltf.scene) gltf.scene.traverse((o) => { if (!fromNode && o.userData && o.userData.gcg_weapon) fromNode = o.userData.gcg_weapon; });
   const g = ex || fromNode || {}, k = KICK[gk] || {}, num = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
   return { up: num(g.kickUp, k.up ?? BASE.kickUp), side: num(g.kickSide, k.side ?? BASE.kickSide), roll: num(g.kickRoll, k.roll ?? BASE.kickRoll), K: num(g.springK, BASE.springK), D: num(g.springD, BASE.springD),
-    sway: num(g.swayMaxDeg, BASE.swayMaxDeg), bob: num(g.bobScale, BASE.bobScale), fov: num(g.fov, BASE.fov), adsFov: num(g.adsFov, BASE.adsFov), raw: ex || fromNode, mag: num(g.mag, 0), loop: Array.isArray(g.reloadLoop) && g.reloadLoop.length === 2 && +g.reloadLoop[1] > +g.reloadLoop[0] ? [Math.max(0, +g.reloadLoop[0] - 1) / FPS, Math.max(0, +g.reloadLoop[1] - 1) / FPS] : null, emptyRounds: Math.max(1, Math.round(num(g.reloadEmptyRounds, 3))), handoff: +g.reloadEmptyHandoff > 0 ? Math.max(0, +g.reloadEmptyHandoff - 1) / FPS : null, gameKind: typeof g.gameKind === "string" ? g.gameKind : null }; }
+    sway: num(g.swayMaxDeg, BASE.swayMaxDeg), bob: num(g.bobScale, BASE.bobScale), fov: num(g.fov, BASE.fov), adsFov: num(g.adsFov, BASE.adsFov), raw: ex || fromNode, mag: num(g.mag, 0), loop: Array.isArray(g.reloadLoop) && g.reloadLoop.length === 2 && +g.reloadLoop[1] > +g.reloadLoop[0] ? [Math.max(0, +g.reloadLoop[0] - 1) / FPS, Math.max(0, +g.reloadLoop[1] - 1) / FPS] : null, emptyRounds: Math.max(1, Math.round(num(g.reloadEmptyRounds, 3))), handoff: +g.reloadEmptyHandoff > 0 ? Math.max(0, +g.reloadEmptyHandoff - 1) / FPS : null, gameKind: typeof g.gameKind === "string" ? g.gameKind : null,
+    ...feelLayer(g, AT_KIND[g.gameKind] || g.gameKind || gk, num) }; }
+function feelLayer(g, kind, num) { const weight = WEIGHT[g.weight] ? g.weight : KIND_WEIGHT[kind] || "medium", W = WEIGHT[weight], R = RECOIL[kind] || DEF_RECOIL;
+  return { weight, rec: [num(g.recoilBack, R[0]), num(g.recoilClimb, R[1]), num(g.recoilSide, R[2]), num(g.recoilTwist, R[3])], recW: num(g.recoilStiffness, W.w), recZ: clamp(num(g.recoilDamping, W.z), .1, 1),
+    fireLayer: g.fireLayer === "mech" || g.fireLayer === "full" ? g.fireLayer : null }; }
 const FPS = 30, BLEND = .08, GUN_FOV = 62;
 // the Firing Range's camera spring at half the Roblox spec (Hayden, 2026-12-01): degrees a second per shot, stiffness, damping
 const FEEL = { kickUp: 55, kickSide: 17, kickRoll: 15, springK: 220, springD: 22, swayMaxDeg: 4, swayGain: 2, swaySmooth: 12, bobScale: 1,
   tuck: .6 };   // Firing Range v9 tuck: a roll of .35·k rad about the view axis and a pull back of .12·k studs, so the barrel stays on the crosshair
 const rnd = (a, b) => a + Math.random() * (b - a);
+/* ---------- the feel layer (P90; studio vault: FPS Animation Refinement Plan, phase 1) ----------
+   Shipped shooters keep the mechanics in keyed clips and put recoil, sway and movement on springs in code. Here:
+   - a gun whose Fire clip doesn't move the hands on the gun (no pump, no bolt) plays only the clip's mechanical parts
+     (bolt, cover, trigger finger, casing) over the held pose, sped up to fit the fire rate, and its kick comes from
+     springs on the whole viewmodel that stack in full auto and recover when you let go;
+   - look sway is a spring (the gun trails your turn, then overshoots a little), with a strafe lean, a lift and drop
+     on jumps and falls, and a landing that bounces;
+   - camera roll on shots only for heavy guns.
+   J switches back to the P89 feel to compare. Every number can be set per gun in gcg_weapon (weight, recoilBack,
+   recoilClimb, recoilSide, recoilTwist, recoilStiffness, recoilDamping, fireLayer "mech" | "full"). */
+const WEIGHT = { light: { w: 30, z: .5, sw: 20 }, medium: { w: 24, z: .5, sw: 16 }, heavy: { w: 17, z: .6, sw: 11 } };   // spring stiffness (rad/s), damping ratio, sway stiffness
+const KIND_WEIGHT = { smg: "light", pistol: "light", mpistol: "light", carbine: "medium", longrifle: "medium", revolver: "medium", shotgun: "medium",
+  lmg: "heavy", sniper: "heavy", grenadier: "heavy", charge: "heavy", seeker: "heavy", arccannon: "heavy", maglauncher: "heavy" };
+// per shot at the hip: push back (scene units), muzzle climb, side, twist (degrees). Only for guns on the mechanics layer; the rest keep their baked kick
+const RECOIL = { carbine: [.05, 1.8, .7, 1.2], smg: [.035, 1.3, .9, 1], lmg: [.055, 1.5, .8, .8], pistol: [.04, 4, .6, 2], mpistol: [.03, 1.8, 1.1, 1.2], longrifle: [.06, 3, .6, 1.5], revolver: [.05, 5, .6, 2],
+  grenadier: [.09, 6, 1, 2.5], charge: [.1, 5, .8, 2], seeker: [.08, 4, .6, 1.5], arccannon: [.06, 3, .6, 1.5], maglauncher: [.08, 5, .8, 2] };
+const DEF_RECOIL = [.05, 2, .7, 1.2];
+const CAM_ROLL = { light: .3, medium: .3, heavy: 1 };   // share of the camera's shot roll kept (rotation makes people sick; heavy guns earn it)
+const LAYER = { on: true, swayLag: .033, adsRot: .45, adsBack: .6, sideBias: .25, lean: .02, leanRoll: .035, lift: .004 };
+// peak = v0 / w * g(z) for a damped spring kicked from rest, so a per-shot peak becomes a velocity impulse
+const peakGain = (z) => (z >= 1 ? Math.exp(-1) : Math.exp(-z / Math.sqrt(1 - z * z) * Math.atan(Math.sqrt(1 - z * z) / z)));
+const kickV = (peak, w, z) => peak * w / peakGain(z);
+function sprStep(o, x, v, target, w, z, dt) { const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n; for (let i = 0; i < n; i++) { o[v] += (w * w * (target - o[x]) - 2 * z * w * o[v]) * h; o[x] += o[v] * h; } }
+if (typeof window !== "undefined") window.AB_FEEL = { LAYER, WEIGHT, RECOIL, CAM_ROLL };   // tune live from the console
 const ROLES = { equip: ["equip", "draw", "deploy"], idle: ["idle"], inspect: ["inspect"], fire: ["fire", "shoot"], reload: ["reload"], reloadEmpty: ["reloadempty", "reload_empty"],
   adsIn: ["ads_in", "aimin", "aim_in"], adsIdle: ["ads_idle", "aimidle", "aim_idle"], adsFire: ["ads_fire", "aimfire", "aim_fire"], adsOut: ["ads_out", "aimout", "aim_out"], sprint: ["sprint", "run"], holster: ["holster", "stow"], showcase: ["showcase"],
   charge: ["charge"], adsCharge: ["ads_charge", "aim_charge"], lockStart: ["lockstart", "lock_start"], lock: ["lock"], lockEnd: ["lockend", "lock_end"] };
@@ -104,9 +132,38 @@ async function loadWeapon(buf, meta = {}, gk0 = "carbine") {
   const nodes = new Map(); for (const a of gltf.animations) for (const t of a.tracks) { const n = t.name.slice(0, t.name.lastIndexOf(".")); if (!nodes.has(n)) { const o = model.getObjectByName(n); if (o) nodes.set(n, { o, q: o.quaternion.clone() }); } }
   const W = { gk, feel, gltf, model, mixer: new THREE.AnimationMixer(model), info: gltf.animations.map(clipInfo), roles: mapRoles(gltf.animations), camShake: nodes.get("CamShake") || null, flashNode, embers,
     left: armMeshes(model, "Left"), muzzle: model.getObjectByName("Muzzle"), eject: model.getObjectByName("EjectPort"), fileCamInv: fc.matrixWorld.clone().invert(), acts: new Map(), meta };
+  W.mech = buildMech(W);
   model.visible = false; VMS[gk] = W; if (M === old) { M = null; A.cur = A.prev = null; S.shown = false; }
-  loadedGuns.add(gk); status[gk] = ""; note((LABEL[gk] || gk) + " on the " + gk + ": " + (meta.title || "local file") + (meta.modifiedTime ? ", saved " + when(meta.modifiedTime) : "") + ", " + gltf.animations.length + " clips" + (feel.raw ? ", feel from gcg_weapon" : ""));
+  loadedGuns.add(gk); status[gk] = ""; note((LABEL[gk] || gk) + " on the " + gk + ": " + (meta.title || "local file") + (meta.modifiedTime ? ", saved " + when(meta.modifiedTime) : "") + ", " + gltf.animations.length + " clips" + (feel.raw ? ", feel from gcg_weapon" : "") + (W.mech.ok ? ", spring recoil" : ""));
 }
+/* The mechanics layer: the Fire and ADS_Fire clips without the arms, hands (bar the trigger finger), weapon socket,
+   root or CamShake, on a second mixer that writes over the held pose. A gun whose hands work the action during the
+   Fire clip (a pump, a bolt: the hands move on the gun by more than a tenth of the hand span) keeps its whole clip. */
+const MECH_SKIP = /^(Root|VM|VM_Cam|Weapon|CamShake|(Left|Right)(UpperArm|LowerArm|Hand|Thumb\d|Index\d|Middle\d|Ring\d|Pinky\d))$/, TRIGGER_FINGER = /^RightIndex\d$/;
+function buildMech(W) {
+  const out = { mixer: new THREE.AnimationMixer(W.model), clips: {}, ok: false, pivot: new THREE.Vector3(0, -.2, -.6) };
+  for (const role of ["fire", "adsFire"]) { const i = W.roles[role]; if (i == null) continue; const c = W.gltf.animations[i];
+    const tracks = c.tracks.filter((t) => { const n = t.name.slice(0, t.name.lastIndexOf(".")); return !MECH_SKIP.test(n) || TRIGGER_FINGER.test(n); });
+    if (tracks.length) out.clips[role] = { action: out.mixer.clipAction(new THREE.AnimationClip(c.name + "_mech", c.duration, tracks)), info: W.info[i] }; }
+  let works = true; try { works = sampleFire(W, out); } catch (e) { console.warn("[ember] fire sample", e); }
+  out.ok = W.feel.fireLayer === "mech" ? !!out.clips.fire : W.feel.fireLayer === "full" ? false : !!out.clips.fire && !works;
+  return out; }
+// samples the Fire clip off to the side (the pose is put back after), and finds the grip the recoil pivots on
+function sampleFire(W, out) {
+  const m = W.model, par = m.parent, save = []; if (par) par.remove(m); m.traverse((o) => save.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]));
+  const wN = m.getObjectByName("Weapon"), L = m.getObjectByName("LeftHand"), R = m.getObjectByName("RightHand"), mx = new THREE.AnimationMixer(m);
+  const at = (i, t) => { mx.stopAllAction(); const a = mx.clipAction(W.gltf.animations[i]); a.play(); a.time = W.info[i].start / FPS + t; mx.update(0); m.updateMatrixWorld(true); };
+  let works = true;
+  try {
+    if (!wN || !L || !R) return true;
+    const ii = W.roles.idle != null ? W.roles.idle : W.roles.fire; if (ii != null) { at(ii, 0); out.pivot = R.getWorldPosition(new THREE.Vector3()).applyMatrix4(W.fileCamInv); }
+    const fi = W.roles.fire; if (fi == null) return true; const inf = W.info[fi], inv = new THREE.Matrix4(); let l0 = null, r0 = null, span = 1e-3, dev = 0;
+    for (let k = 0; k <= 16; k++) { at(fi, inf.len * k / 16); inv.copy(wN.matrixWorld).invert();
+      const pl = L.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv), pr = R.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);
+      if (!k) { l0 = pl; r0 = pr; span = Math.max(span, pl.distanceTo(pr)); } else dev = Math.max(dev, pl.distanceTo(l0), pr.distanceTo(r0)); }
+    works = dev > .1 * span; out.handDev = +(dev / span).toFixed(3);
+  } finally { mx.stopAllAction(); mx.uncacheRoot(m); for (const [o, p, q, s] of save) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(s); } if (par) par.add(m); m.updateMatrixWorld(true); }
+  return works; }
 
 /* ---------- gear overlays ---------- */
 const GEARS_KEY = /^(ord:|kit:|knife$)/, GEARS = {};
@@ -171,11 +228,16 @@ function drive(role, u, at) { if (!has(role)) return; if (!A.cur || A.cur.role !
 function tubeTime(u, lp, len, shells) { const [a, b] = lp, beat = b - a, nat = a + shells * beat + (len - b); let t = clamp(u, 0, 1) * nat; if (t < a) return t; t -= a; if (t < shells * beat) return a + (t % beat); return Math.min(len, b + t - shells * beat); }
 function pose() { if (!A.cur) return; const w = A.fadeDur > 0 ? clamp(A.fade / A.fadeDur, 0, 1) : 1; M.mixer.stopAllAction();
   const set = (c, wt) => { const a = act(c.i, c.slot), inf = M.info[c.i]; a.play(); a.setEffectiveWeight(wt); a.time = Math.min(inf.start / FPS + c.t, inf.end / FPS); };
-  set(A.cur, w); if (A.prev && w < 1) set(A.prev, 1 - w); M.mixer.update(0); }
+  set(A.cur, w); if (A.prev && w < 1) set(A.prev, 1 - w); M.mixer.update(0);
+  const mc = S.mech && M.mech.clips[S.mech.role];
+  if (mc) { mc.action.play(); mc.action.setEffectiveWeight(1); mc.action.time = Math.min(mc.info.start / FPS + S.mech.t, mc.info.end / FPS); M.mech.mixer.update(0); } }
+function mechOff() { if (S.mech && M && M.mech.clips[S.mech.role]) M.mech.clips[S.mech.role].action.stop(); S.mech = null; }
 
 /* ---------- state, from the game's VS and P each frame ---------- */
-const S = { shown: false, ads: false, one: null, rl: null, swapping: false, lastFire: -9, clock: 0 };
+const S = { shown: false, ads: false, one: null, rl: null, swapping: false, lastFire: -9, clock: 0, mech: null };
 const spring = { p: 0, y: 0, r: 0, vp: 0, vy: 0, vr: 0 };
+const rec = { z: 0, p: 0, y: 0, r: 0, vz: 0, vp: 0, vy: 0, vr: 0 };   // the gun's recoil springs (feel layer)
+const sw = { x: 0, y: 0, vx: 0, vy: 0, l: 0, vl: 0, h: 0, vh: 0 };      // look sway (yaw, pitch), strafe lean, height
 const sway = { x: 0, y: 0 }; let tuckK = 0, lastYaw = 0, lastPitch = 0, bobT = 0, flashUntil = 0, land = 0, wasAir = false;
 const sprinting = (st) => st.speed > 7.2 && st.grounded && !st.sliding && !st.firing && !S.ads;
 function baseRole(st) { if (S.ads) return has("adsIdle") ? "adsIdle" : "idle"; if (sprinting(st) && has("sprint")) return "sprint"; return "idle"; }
@@ -199,13 +261,28 @@ export const EMBER = {
   detonate() { const W = GEARS["ord:satchel"]; if (W && W.clips.detonate && S.shown) gearStart(W, "detonate", 0, false); },
   inspect() { if (S.shown && !S.one && !S.ads && !S.rl) oneShot("inspect"); },
   // the game calls VM.kick on every shot; a carbine shot while the Ember AR is up plays the fire clip and kicks the spring
-  shot(k) { if (!S.shown || k <= 0) return; S.lastFire = S.clock; const ads = S.ads, role = ads && has("adsFire") ? "adsFire" : "fire"; oneShot(role, { fade: .02 });
-    const kk = (ads ? .6 : 1) * Math.PI / 180; const K = M.feel; spring.vp += rnd(.82, 1.18) * K.up * kk; spring.vy += rnd(-1, 1) * K.side * kk; spring.vr += rnd(-1, 1) * K.roll * kk;
+  shot(k) { if (!S.shown || k <= 0) return; const gap = S.clock - S.lastFire; S.lastFire = S.clock; const ads = S.ads, role = ads && has("adsFire") ? "adsFire" : "fire", K = M.feel;
+    if (LAYER.on && M.mech.ok && !S.rl && !S.swapping) {
+      // mechanics only, sped up when the next shot would cut the cycle short; the arms stay on the held pose
+      const r = ads && M.mech.clips.adsFire ? "adsFire" : "fire", len = M.mech.clips[r].info.len; mechOff();
+      S.mech = { role: r, t: 0, speed: gap < len ? clamp(len / Math.max(gap * .95, .02), 1, 4) : 1 }; if (S.one === "fire" || S.one === "adsFire") S.one = null;
+      const R = K.rec, w = K.recW, z = K.recZ, rs = ads ? LAYER.adsRot : 1, deg = Math.PI / 180;
+      rec.vz += kickV(R[0] * (ads ? LAYER.adsBack : 1) * rnd(.85, 1.15), w, z);
+      rec.vp += kickV(R[1] * rs * rnd(.85, 1.15) * deg, w * .85, z);   // a softer climb spring, so the muzzle keeps rising a beat after the push
+      rec.vy += kickV(R[2] * rs * (rnd(-1, 1) + LAYER.sideBias) * deg, w, z);
+      rec.vr += kickV(R[3] * rs * rnd(-1, 1) * deg, w, z);
+    } else oneShot(role, { fade: .02 });
+    const kk = (ads ? .6 : 1) * Math.PI / 180, roll = LAYER.on ? CAM_ROLL[K.weight] ?? 1 : 1; spring.vp += rnd(.82, 1.18) * K.up * kk; spring.vy += rnd(-1, 1) * K.side * kk; spring.vr += rnd(-1, 1) * K.roll * kk * roll;
     muzzleFlash(); ejectCasing(); },
+  toggleFeel() { LAYER.on = !LAYER.on; mechOff(); for (const o of [rec, sw]) for (const k in o) o[k] = 0; note(LAYER.on ? "Feel layer on (spring recoil and sway)" : "Feel layer off (P89 feel, for comparison)"); return LAYER.on; },
+  get feelOn() { return LAYER.on; },
+  get feelDbg() { return M ? { kind: M.gk, weight: M.feel.weight, mech: M.mech.ok, handDev: M.mech.handDev, pivot: M.mech.pivot.toArray().map((v) => +v.toFixed(3)), clip: A.cur && A.cur.role, one: S.one, mechT: S.mech && +S.mech.t.toFixed(3),
+    rec: Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, +v.toFixed(4)])), sway: Object.fromEntries(Object.entries(sw).map(([k, v]) => [k, +v.toFixed(4)])) } : null; },
+  get feelAll() { return Object.fromEntries(Object.values(VMS).map((W) => [W.gk, { mech: W.mech.ok, handDev: W.mech.handDev, weight: W.feel.weight }])); },
   /* st is the game's VS (see hands.js VM.step); returns true when the Ember AR is drawn in place of the built hands */
   step(dt, st, P) { S.clock += dt;
     for (let s = 0; s < 4; s++) { const h = dt / 4; for (const [x, v] of [["p", "vp"], ["y", "vy"], ["r", "vr"]]) { spring[v] += (-(M ? M.feel.K : 220) * spring[x] - (M ? M.feel.D : 22) * spring[v]) * h; spring[x] += spring[v] * h; } }
-    const nm = VMS[st.kind] || null; if (nm !== M) { if (M) M.model.visible = false; M = nm; A.cur = A.prev = null; S.one = null; S.ads = false; S.lk = false; if (M) M.model.visible = true; if (!M && S.shown) { S.shown = false; vmRoot.visible = false; gunCam.fov = GUN_FOV; gunCam.updateProjectionMatrix(); } }
+    const nm = VMS[st.kind] || null; if (nm !== M) { mechOff(); if (M) M.model.visible = false; M = nm; A.cur = A.prev = null; S.one = null; S.ads = false; S.lk = false; if (M) M.model.visible = true; if (!M && S.shown) { S.shown = false; vmRoot.visible = false; gunCam.fov = GUN_FOV; gunCam.updateProjectionMatrix(); } }
     const gN = st.nade >= 0 ? GEARS["ord:" + st.ord] : null, gK = st.kit >= 0 ? GEARS["kit:" + st.kitKind] : null, gM = st.melee >= 0 ? GEARS.knife : null;
     const want = !!M && st.visible && !EMBER.tpv && !(st.nade >= 0 && !gN) && !(st.melee >= 0 && !gM) && !(st.kit >= 0 && !gK);
     if (want) { const run = gN ? "n" : gK ? "k" : gM ? "m" : "";
@@ -216,6 +293,7 @@ export const EMBER = {
     if (!want) { if (S.shown) { S.shown = false; vmRoot.visible = false; gunCam.fov = GUN_FOV; gunCam.updateProjectionMatrix(); } }
     else {
       const first = !S.shown; S.shown = true; vmRoot.visible = true;
+      if ((st.swap >= 0 || st.reload >= 0) && S.mech) mechOff();
       if (st.swap >= 0) { S.swapping = true; S.rl = null; if (st.swap < .42) drive("holster", st.swap / .42); else drive("equip", (st.swap - .42) / .58); }
       else if (st.reload >= 0) { if (!S.rl) { S.rl = !M.feel.loop && (st.ammo != null ? st.ammo : P ? P.ammo : 1) <= 0 && has("reloadEmpty") ? "reloadEmpty" : "reload"; S.shells = clamp((M.feel.mag || 6) - (P ? Math.max(0, P.ammo) : 0), 1, 12); } S.ads = false; S.one = null;
         const tb = st.tube; if (tb && tb.e > 0 && has("reloadEmpty") && (tb.full || tb.t < tb.e)) drive("reloadEmpty", 0, tb.t < tb.e ? tb.t * tb.eh / tb.e : tb.eh + (tb.t - tb.e));
@@ -231,20 +309,41 @@ export const EMBER = {
         if (has("lock")) { if (st.charge > 0 && !S.lk) { S.lk = true; if (!oneShot("lockStart")) S.one = null; } else if (!(st.charge > 0) && S.lk) { S.lk = false; if (S.one !== "fire" && S.one !== "adsFire") { if (!oneShot("lockEnd")) S.one = null; } } }
         if (!S.one) { const r = S.lk && has("lock") ? "lock" : baseRole(st); if (!A.cur || A.cur.role !== r || A.cur.ended) play(r, { loop: true }); }
       }
-      A.fade += dt; adv(A.prev, dt); adv(A.cur, dt); pose(); gearStep(dt);
+      A.fade += dt; adv(A.prev, dt); adv(A.cur, dt);
+      if (S.mech) { S.mech.t += dt * S.mech.speed; const mc = M.mech.clips[S.mech.role]; if (!mc || S.mech.t >= mc.info.len) mechOff(); }
+      pose(); gearStep(dt);
       if (M.camShake) { const d = M.camShake.q.clone().invert().multiply(M.camShake.o.quaternion); shake = new THREE.Euler().setFromQuaternion(d, "YXZ"); }
       // sway and bob: the Viewmodel.luau formula (as the Firing Range plays it)
       let dy = st.yaw - lastYaw; if (dy > Math.PI) dy -= Math.PI * 2; if (dy < -Math.PI) dy += Math.PI * 2; const dp = st.pitch - lastPitch;
-      const max = M.feel.sway * Math.PI / 180 * (S.ads ? .35 : 1), tx = clamp(dy * FEEL.swayGain, -max, max), ty = clamp(dp * FEEL.swayGain, -max, max), a = Math.min(dt * FEEL.swaySmooth, 1);
-      sway.x += (tx - sway.x) * a; sway.y += (ty - sway.y) * a;
-      if (wasAir && st.grounded) land = Math.min(.12, Math.max(land, -(st.vy0 || 0) * .012)); wasAir = !st.grounded; land = Math.max(0, land - dt * .5);
+      const max = M.feel.sway * Math.PI / 180 * (S.ads ? .35 : 1), WT = WEIGHT[M.feel.weight] || WEIGHT.medium;
+      if (LAYER.on && dt > 0) {
+        // the gun trails the turn on a spring (so it overshoots a little when you stop), as Infinity Ward's "active idle" and Overwatch's aim sway
+        const inv = 1 / Math.max(dt, 1 / 240), tx = clamp(dy * inv * LAYER.swayLag, -max, max), ty = clamp(dp * inv * LAYER.swayLag, -max, max);
+        sprStep(sw, "x", "vx", tx, WT.sw, .45, dt); sprStep(sw, "y", "vy", ty, WT.sw, .45, dt); sway.x = sw.x; sway.y = sw.y;
+        const vel = P && P.vel, lat = vel ? vel.x * Math.cos(st.yaw || 0) - vel.z * Math.sin(st.yaw || 0) : 0;   // sideways speed, + to the right
+        sprStep(sw, "l", "vl", clamp(lat / 8, -1, 1) * (S.ads ? .3 : 1), WT.sw * .6, .7, dt);
+        const lift = st.grounded ? 0 : clamp(-(st.vy || 0) * LAYER.lift, -.05, .05);   // rising, the gun lags low; falling, it floats up
+        if (wasAir && st.grounded) sw.vh -= kickV(Math.min(.12, Math.max(0, -(st.vy0 || 0) * .012)), WT.sw * .8, .45);
+        sprStep(sw, "h", "vh", lift, WT.sw * .8, .45, dt); wasAir = !st.grounded; land = 0;
+        const RW = M.feel.recW, RZ = M.feel.recZ; sprStep(rec, "z", "vz", 0, RW, RZ, dt); sprStep(rec, "p", "vp", 0, RW * .85, RZ, dt); sprStep(rec, "y", "vy", 0, RW, RZ, dt); sprStep(rec, "r", "vr", 0, RW, RZ, dt);
+      } else {
+        const tx = clamp(dy * FEEL.swayGain, -max, max), ty = clamp(dp * FEEL.swayGain, -max, max), a = Math.min(dt * FEEL.swaySmooth, 1);
+        sway.x += (tx - sway.x) * a; sway.y += (ty - sway.y) * a;
+        if (wasAir && st.grounded) land = Math.min(.12, Math.max(land, -(st.vy0 || 0) * .012)); wasAir = !st.grounded; land = Math.max(0, land - dt * .5);
+      }
       const amount = st.grounded && !st.sliding ? clamp(st.speed / 5.6, 0, 1.4) : 0; bobT += dt * (6 + st.speed * 1.4);
       const crouch = !!(P && P.h < 1.5 && !st.sliding), bk = crouch ? .6 : 1;   // as the Range: no bob while sliding, .6 of it crouched
       const bob = new THREE.Vector3(Math.sin(bobT) * .04, Math.abs(Math.cos(bobT)) * -.05, 0).multiplyScalar(M.feel.bob * bk * (S.ads ? .25 : 1) * amount); bob.y -= land;
       tuckK += ((st.sliding ? 1 : crouch ? .3 : 0) * (S.ads ? .2 : 1) - tuckK) * Math.min(1, dt * 10); const tk = tuckK * FEEL.tuck;
       const tuck = new THREE.Matrix4().makeRotationZ(.35 * tk).setPosition(0, 0, .12 * tk);
-      const mtx = new THREE.Matrix4().compose(bob, new THREE.Quaternion().setFromEuler(new THREE.Euler(sway.y, sway.x, 0, "XYZ")), new THREE.Vector3(1, 1, 1));
-      vmRoot.matrix.multiplyMatrices(tuck, mtx).multiply(M.fileCamInv); vmRoot.matrixWorldNeedsUpdate = true;
+      if (LAYER.on) { bob.x -= sw.l * LAYER.lean; bob.y += sw.h; }
+      const mtx = new THREE.Matrix4().compose(bob, new THREE.Quaternion().setFromEuler(new THREE.Euler(sway.y, sway.x, LAYER.on ? -sw.l * LAYER.leanRoll : 0, "XYZ")), new THREE.Vector3(1, 1, 1));
+      vmRoot.matrix.multiplyMatrices(tuck, mtx);
+      if (LAYER.on && (rec.z || rec.p || rec.y || rec.r)) {   // recoil turns about the grip, then pushes back toward the eye
+        const pv = M.mech.pivot, rm = new THREE.Matrix4().makeTranslation(pv.x, pv.y, pv.z).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rec.p, rec.y, rec.r, "XYZ")))
+          .multiply(new THREE.Matrix4().makeTranslation(-pv.x, -pv.y, -pv.z + rec.z));
+        vmRoot.matrix.multiply(rm); }
+      vmRoot.matrix.multiply(M.fileCamInv); vmRoot.matrixWorldNeedsUpdate = true;
       const fov = lerp(M.feel.fov, M.feel.adsFov, clamp(st.ads, 0, 1)); if (Math.abs(gunCam.fov - fov) > .01) { gunCam.fov = fov; gunCam.updateProjectionMatrix(); }
       for (const o of M.embers) { const m = o.material; if (m && m.emissive) m.emissiveIntensity = (o.userData.baseI || 4) * (1 + .12 * Math.sin(S.clock * 3.1 + o.id)) * (S.clock < flashUntil ? 1.6 : 1); }
     }
