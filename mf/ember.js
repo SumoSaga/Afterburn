@@ -33,7 +33,11 @@ const ARSENAL = [
   { pre: "Flicker", k: "mpistol", label: "Flicker" }, { pre: "Brand", k: "revolver", label: "Brand" },
   // anti-Titan weapons, keyed by the game's gun kind for each (rail, seeker, arc, mag)
   { pre: "Railspike", k: "charge", label: "Railspike" }, { pre: "Skyhook", k: "seeker", label: "Skyhook" }, { pre: "Arcwell", k: "arccannon", label: "Arcwell" }, { pre: "Twinmag", k: "maglauncher", label: "Twinmag" }];
-const KICK = { carbine: { up: 55, side: 17, roll: 15 }, pistol: { up: 45, side: 12, roll: 10 } }, LABEL = Object.fromEntries(ARSENAL.map((a) => [a.k, a.label]));
+/* gear (ordnance, tactical kits, knife): left-hand overlays that play over the held gun, keyed "ord:<ORD key>", "kit:<KITS key>" or "knife" */
+const GEAR = [{ pre: "Frag", k: "ord:frag" }, { pre: "ThermiteStar", k: "ord:therm", label: "Thermite Star" }, { pre: "ArcGrenade", k: "ord:arc", label: "Arc Grenade" }, { pre: "Satchel", k: "ord:satchel" },
+  { pre: "HoloDecoy", k: "kit:decoy", label: "Holo-Decoy" }, { pre: "Stim", k: "kit:stim" }, { pre: "Sonar", k: "kit:sonar" }, { pre: "FieldShield", k: "kit:shield", label: "Field Shield" },
+  { pre: "PhaseShift", k: "kit:phase", label: "Phase Shift" }, { pre: "Grapple", k: "kit:grapple" }, { pre: "Knife", k: "knife" }];
+const KICK = { carbine: { up: 55, side: 17, roll: 15 }, pistol: { up: 45, side: 12, roll: 10 } }, LABEL = Object.fromEntries([...ARSENAL.map((a) => [a.k, a.label]), ...GEAR.map((g) => [g.k, g.label || g.pre])]);
 const BASE = { kickUp: 55, kickSide: 17, kickRoll: 15, springK: 220, springD: 22, swayMaxDeg: 4, bobScale: 1, fov: 70, adsFov: 55 };
 function feelOf(gk, gltf) { const ex = (gltf.scene && gltf.scene.userData && gltf.scene.userData.gcg_weapon) || (gltf.asset && gltf.asset.extras && gltf.asset.extras.gcg_weapon) || null; let fromNode = null; if (!ex && gltf.scene) gltf.scene.traverse((o) => { if (!fromNode && o.userData && o.userData.gcg_weapon) fromNode = o.userData.gcg_weapon; });
   const g = ex || fromNode || {}, k = KICK[gk] || {}, num = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
@@ -99,9 +103,50 @@ async function loadWeapon(buf, meta = {}, gk0 = "carbine") {
   vmRoot.add(model); const { embers, flashNode } = prep(model);
   const nodes = new Map(); for (const a of gltf.animations) for (const t of a.tracks) { const n = t.name.slice(0, t.name.lastIndexOf(".")); if (!nodes.has(n)) { const o = model.getObjectByName(n); if (o) nodes.set(n, { o, q: o.quaternion.clone() }); } }
   const W = { gk, feel, gltf, model, mixer: new THREE.AnimationMixer(model), info: gltf.animations.map(clipInfo), roles: mapRoles(gltf.animations), camShake: nodes.get("CamShake") || null, flashNode, embers,
-    muzzle: model.getObjectByName("Muzzle"), eject: model.getObjectByName("EjectPort"), fileCamInv: fc.matrixWorld.clone().invert(), acts: new Map(), meta };
+    left: armMeshes(model, "Left"), muzzle: model.getObjectByName("Muzzle"), eject: model.getObjectByName("EjectPort"), fileCamInv: fc.matrixWorld.clone().invert(), acts: new Map(), meta };
   model.visible = false; VMS[gk] = W; if (M === old) { M = null; A.cur = A.prev = null; S.shown = false; }
   loadedGuns.add(gk); status[gk] = ""; note((LABEL[gk] || gk) + " on the " + gk + ": " + (meta.title || "local file") + (meta.modifiedTime ? ", saved " + when(meta.modifiedTime) : "") + ", " + gltf.animations.length + " clips" + (feel.raw ? ", feel from gcg_weapon" : ""));
+}
+
+/* ---------- gear overlays ---------- */
+const GEARS_KEY = /^(ord:|kit:|knife$)/, GEARS = {};
+function armMeshes(model, side) { const out = []; model.traverse((o) => { if (new RegExp("^" + side + "[A-Za-z0-9]*_Mesh$").test(o.name)) out.push(o); }); return out; }
+async function loadGear(buf, meta, k) {
+  const gltf = await parse(buf), fc = gltf.cameras && gltf.cameras[0]; if (!fc) throw new Error("no camera in the file, so it isn't a first-person viewmodel");
+  const model = gltf.scene; model.updateMatrixWorld(true); fc.updateMatrixWorld(true);
+  const old = GEARS[k]; if (old) { vmRoot.remove(old.model); old.mixer.stopAllAction(); if (G.W === old) G.W = null; }
+  vmRoot.add(model); prep(model); model.matrixAutoUpdate = false; model.visible = false;
+  // a left-hand overlay keeps only its left arm and the item; the knife is a right-hand move and keeps everything
+  if (k !== "knife") for (const o of armMeshes(model, "Right")) o.visible = false;
+  const clips = {}; for (let i = 0; i < gltf.animations.length; i++) { const a = gltf.animations[i], n = (a.name || "").toLowerCase(), r = n.slice(n.lastIndexOf("_") + 1);
+    const role = r === "throw" || r === "use" ? "act" : r; if (/^(equip|idle|holster|act|cook|detonate)$/.test(role)) clips[role] = { clip: a, info: clipInfo(a) }; }
+  GEARS[k] = { k, model, mixer: new THREE.AnimationMixer(model), clips, fileCamInv: fc.matrixWorld.clone().invert(), meta };
+  loadedGuns.add(k); status[k] = ""; note((LABEL[k] || k) + ": " + (meta.title || "local file") + (meta.modifiedTime ? ", saved " + when(meta.modifiedTime) : "") + ", " + gltf.animations.length + " clips");
+}
+/* One overlay at a time. A plan is a list of steps [clip role, from, to (clip seconds), how long (s)]; a step with Infinity length holds
+   (a cooked frag waits on Idle). The game's own timer still decides when the grenade leaves, the kit fires or the knife hits; the
+   overlay is fitted so the release falls there, then finishes at its own speed while the gun is already back in play. */
+const G = { W: null, plan: [], t: 0, cook: false, knife: false, run: "" }, REL = .35;   // REL: where in Throw/Use the release falls [Guessing]
+const glen = (W, r) => (W.clips[r] ? W.clips[r].info.len : 0);
+function gearStart(W, kind, rel, cook) {
+  G.W = W; G.t = 0; G.cook = !!cook; G.knife = W.k === "knife"; const eq = glen(W, "equip"), L = glen(W, "act"), ho = glen(W, "holster");
+  if (kind === "detonate") G.plan = [["detonate", 0, glen(W, "detonate"), glen(W, "detonate")]];
+  else if (G.knife) G.plan = [["act", 0, L, L / 1.6]];
+  else if (cook) G.plan = [["equip", 0, eq, eq * .6], ["cook", 0, glen(W, "cook"), glen(W, "cook")], ["idle", 0, glen(W, "idle"), Infinity]];
+  else { const e = Math.min(eq * .5, rel * .4); G.plan = [["equip", 0, eq, e], ["act", 0, L * REL, Math.max(.05, rel - e)], ["act", L * REL, L, L * (1 - REL)], ["holster", 0, ho, ho]]; }
+  G.plan = G.plan.filter((p) => W.clips[p[0]] && p[3] > 0);
+}
+function gearRelease() { const W = G.W, L = glen(W, "act"), ho = glen(W, "holster"); G.t = 0; G.cook = false; G.plan = [["act", L * REL * .5, L, L * (1 - REL * .5)], ["holster", 0, ho, ho]].filter((p) => W.clips[p[0]]); }
+function gearStop() { if (G.W) G.W.model.visible = false; G.W = null; G.plan = []; for (const V of Object.values(VMS)) for (const o of V.left) o.visible = true; if (M) M.model.visible = true; }
+function gearStep(dt) {
+  if (!G.W) return; G.t += dt; let t = G.t, step = null;
+  for (const p of G.plan) { if (t < p[3]) { step = p; break; } t -= p[3]; }
+  if (!step) { gearStop(); return; }
+  const W = G.W, c = W.clips[step[0]], u = step[3] === Infinity ? (t % (step[2] || 1)) / (step[2] || 1) : t / step[3], ct = step[3] === Infinity ? t % Math.max(.01, step[2]) : step[1] + (step[2] - step[1]) * u;
+  W.mixer.stopAllAction(); const a = W.mixer.clipAction(c.clip); a.play(); a.time = Math.min(c.info.start / FPS + ct, c.info.end / FPS); W.mixer.update(0);
+  W.model.visible = true; if (M) { if (G.knife) M.model.visible = false; else for (const o of M.left) o.visible = false; }
+  if (M) W.model.matrix.copy(M.fileCamInv).invert().multiply(W.fileCamInv);   // the gun's camera back out, the gear's camera in
+  W.model.matrixWorldNeedsUpdate = true;
 }
 
 /* ---------- clip player: the current clip and the one fading out (as in the Firing Range) ---------- */
@@ -136,6 +181,7 @@ export const EMBER = {
   look(sheen) { LOOK.sheen = sheen; for (const W of Object.values(VMS)) W.model.traverse((o) => { if (o.userData.mats) o.material = sheen ? o.userData.mats.sheen : o.userData.mats.toon; }); },
   /* the shell-load timing a tube-fed export carries (seconds): start, one beat per shell, finish. The game's tube reload runs on it, so the clip and the rounds stay in step */
   tubeFor(gk) { const W = VMS[gk]; if (!W || !W.feel.loop || W.roles.reload == null) return null; const [a, b] = W.feel.loop, L = W.info[W.roles.reload].len; return b <= L && b > a ? { intro: a, beat: b - a, out: L - b } : null; },
+  detonate() { const W = GEARS["ord:satchel"]; if (W && W.clips.detonate && S.shown) gearStart(W, "detonate", 0, false); },
   inspect() { if (S.shown && !S.one && !S.ads && !S.rl) oneShot("inspect"); },
   // the game calls VM.kick on every shot; a carbine shot while the Ember AR is up plays the fire clip and kicks the spring
   shot(k) { if (!S.shown || k <= 0) return; S.lastFire = S.clock; const ads = S.ads, role = ads && has("adsFire") ? "adsFire" : "fire"; oneShot(role, { fade: .02 });
@@ -145,7 +191,12 @@ export const EMBER = {
   step(dt, st, P) { S.clock += dt;
     for (let s = 0; s < 4; s++) { const h = dt / 4; for (const [x, v] of [["p", "vp"], ["y", "vy"], ["r", "vr"]]) { spring[v] += (-(M ? M.feel.K : 220) * spring[x] - (M ? M.feel.D : 22) * spring[v]) * h; spring[x] += spring[v] * h; } }
     const nm = VMS[st.kind] || null; if (nm !== M) { if (M) M.model.visible = false; M = nm; A.cur = A.prev = null; S.one = null; S.ads = false; S.lk = false; if (M) M.model.visible = true; if (!M && S.shown) { S.shown = false; vmRoot.visible = false; gunCam.fov = GUN_FOV; gunCam.updateProjectionMatrix(); } }
-    const want = !!M && st.visible && !EMBER.tpv && !(st.nade >= 0) && !(st.melee >= 0) && !(st.kit >= 0);
+    const gN = st.nade >= 0 ? GEARS["ord:" + st.ord] : null, gK = st.kit >= 0 ? GEARS["kit:" + st.kitKind] : null, gM = st.melee >= 0 ? GEARS.knife : null;
+    const want = !!M && st.visible && !EMBER.tpv && !(st.nade >= 0 && !gN) && !(st.melee >= 0 && !gM) && !(st.kit >= 0 && !gK);
+    if (want) { const run = gN ? "n" : gK ? "k" : gM ? "m" : "";
+      if (run && run !== G.run) gearStart(gN || gK || gM, run, run === "n" ? (st.nadeLen || .8) * .5 : run === "k" ? (st.kitLen || .6) * .5 : (st.knifeLen || .5) * .36, run === "n" && st.cook && !!(gN && gN.clips.cook));
+      else if (G.cook && !st.cook && G.W) gearRelease();
+      G.run = run; } else { G.run = ""; if (G.W) gearStop(); }
     let shake = null;
     if (!want) { if (S.shown) { S.shown = false; vmRoot.visible = false; gunCam.fov = GUN_FOV; gunCam.updateProjectionMatrix(); } }
     else {
@@ -164,7 +215,7 @@ export const EMBER = {
         if (has("lock")) { if (st.charge > 0 && !S.lk) { S.lk = true; if (!oneShot("lockStart")) S.one = null; } else if (!(st.charge > 0) && S.lk) { S.lk = false; if (S.one !== "fire" && S.one !== "adsFire") { if (!oneShot("lockEnd")) S.one = null; } } }
         if (!S.one) { const r = S.lk && has("lock") ? "lock" : baseRole(st); if (!A.cur || A.cur.role !== r || A.cur.ended) play(r, { loop: true }); }
       }
-      A.fade += dt; adv(A.prev, dt); adv(A.cur, dt); pose();
+      A.fade += dt; adv(A.prev, dt); adv(A.cur, dt); pose(); gearStep(dt);
       if (M.camShake) { const d = M.camShake.q.clone().invert().multiply(M.camShake.o.quaternion); shake = new THREE.Euler().setFromQuaternion(d, "YXZ"); }
       // sway and bob: the Viewmodel.luau formula (as the Firing Range plays it)
       let dy = st.yaw - lastYaw; if (dy > Math.PI) dy -= Math.PI * 2; if (dy < -Math.PI) dy += Math.PI * 2; const dp = st.pitch - lastPitch;
@@ -224,9 +275,9 @@ EMBER.pilotV = 0;
 
 /* ---------- where the files come from ---------- */
 // what each canonical export is worn as: a game gun kind (its viewmodel) or the pilot
-const FILES = [...ARSENAL.map((a) => ({ k: a.k, name: a.pre + "_Viewmodel.glb", opt: a.k !== "carbine" })), { k: "pilot", name: "Pilot_EmberJumper.glb" }];   // opt: not every gun is exported yet, so a missing one stays quiet
+const FILES = [...ARSENAL.map((a) => ({ k: a.k, name: a.pre + "_Viewmodel.glb", opt: a.k !== "carbine" })), ...GEAR.map((g) => ({ k: g.k, name: g.pre + "_Viewmodel.glb", opt: true })), { k: "pilot", name: "Pilot_EmberJumper.glb" }];   // opt: not every gun is exported yet, so a missing one stays quiet
 const label = (k) => LABEL[k] || "Pilot", say = (k, m) => { status[k] = label(k) + ": " + m; showStatus(); };
-async function take(k, buf, meta) { try { if (k === "pilot") await loadPilot(buf, meta); else await loadWeapon(buf, meta, k); return true; }
+async function take(k, buf, meta) { try { if (k === "pilot") await loadPilot(buf, meta); else if (GEARS_KEY.test(k)) await loadGear(buf, meta, k); else await loadWeapon(buf, meta, k); return true; }
   catch (e) { console.warn("[ember] " + k, e); note(label(k) + " didn't load: " + (e && e.message || e)); say(k, "not loaded"); return false; } }
 async function boot() {
   const H = window.AB_ASSETS;
@@ -266,5 +317,5 @@ async function linkBoot() {
 addEventListener("dragover", (e) => { if (e.dataTransfer && [...e.dataTransfer.items].some((i) => i.kind === "file")) e.preventDefault(); });
 addEventListener("drop", async (e) => { const fs = [...(e.dataTransfer ? e.dataTransfer.files : [])].filter((f) => /\.glb$/i.test(f.name)); if (!fs.length) return; e.preventDefault();
   for (const f of fs) { const buf = await f.arrayBuffer(); let cam = false; try { const dv = new DataView(buf), len = dv.getUint32(12, true); cam = !!(JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, len))).cameras || []).length; } catch (err) {}
-    const a = ARSENAL.find((x) => f.name.toLowerCase().startsWith(x.pre.toLowerCase() + "_")); await take(!cam ? "pilot" : a ? a.k : "carbine", buf, { title: f.name, modifiedTime: f.lastModified ? new Date(f.lastModified).toISOString() : "" }); } });
+    const a = [...GEAR, ...ARSENAL].find((x) => f.name.toLowerCase().startsWith(x.pre.toLowerCase() + "_")); await take(!cam ? "pilot" : a ? a.k : "carbine", buf, { title: f.name, modifiedTime: f.lastModified ? new Date(f.lastModified).toISOString() : "" }); } });
 boot();
