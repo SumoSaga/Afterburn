@@ -22,6 +22,7 @@ const toU = (v) => V3(v.x * U, v.y * U, v.z * U);
 const SND = window.PUNCH || null; try { if (SND && !localStorage.getItem("ab-snd-off-1")) { localStorage.setItem("ab-snd-off-1", "1"); SND.enable(false); } } catch (e) {}   // sound starts off until it has been reworked; after that the choice in Settings is kept
 const xyz = (v) => [v.x, v.y, v.z];
 const snd = (name, o) => { try { return SND ? SND.play(name, o) : null; } catch (e) { return null; } };
+if (SND) SND.probe = (x, y, z, dx, dy, dz, m) => rayWorld(V3(x, y, z), V3(dx, dy, dz), m, false);   // Punch v0.6 asks the world what kind of space a shot is in (open, street, room, hall)
 const surface = (p) => p.y < .12 ? "impact_dirt" : (Math.floor(p.x / 6) + Math.floor(p.z / 6)) & 1 ? "impact_metal" : "impact_concrete";
 const angD = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 
@@ -192,7 +193,7 @@ const HP = 125;
    tro: the multiplier on damage against troops (Titanfall 2 keeps the same separate figure for its grunts).
    pin: seconds a hit pins the trooper's whole squad. A pinned squad counts for under a third on a point and shoots badly.
    role: how good it is, out of five, against pilots and against troops. It is shown on the Pilot tab. */
-const PW = { carbine: { name: "Assault Rifle", snd: "carbine", mag: 30, cd: 60 / 650, dmg: [25, 18], rng: [30, 60], hs: 1.5, tro: 1, pin: .5, spread: .011, ads: .0007, zoom: .25, reload: 1.5, kick: 1, role: [3, 3], desc: "The middle of the road. Five to the body puts a pilot down, four a trooper, and it holds its damage out to the far side of a point." },
+const PW = { carbine: { name: "Assault Rifle", snd: "ember_ar", mag: 30, cd: 60 / 650, dmg: [25, 18], rng: [30, 60], hs: 1.5, tro: 1, pin: .5, spread: .011, ads: .0007, zoom: .25, reload: 1.5, kick: 1, role: [3, 3], desc: "The middle of the road. Five to the body puts a pilot down, four a trooper, and it holds its damage out to the far side of a point." },
   smg: { name: "SMG", snd: "smg", mag: 40, cd: 60 / 900, dmg: [20, 9], rng: [10, 30], hs: 1.25, tro: 1.45, pin: 1.2, spread: .005, ads: .004, zoom: .14, reload: 1.3, kick: .7, role: [2, 5], desc: "Made for clearing a point. Its rounds tear through troopers, three to drop one, and every hit pins the squad. Against a pilot it needs seven up close and it falls off hard past 10 metres, so you have to stay on them." },
   lmg: { name: "LMG", snd: "carbine", mag: 80, cd: 60 / 600, dmg: [22, 17], rng: [30, 70], hs: 1.3, tro: 1.3, pin: 2, spread: .02, ads: .003, zoom: .2, reload: 3.4, kick: 1.1, role: [2, 5], desc: "An 80-round belt for holding a point from range. Every hit pins the trooper's whole squad for two seconds. Wide from the hip, slow to reload, and six to the body for a pilot." },
   shotgun: { name: "Shotgun", snd: "shotgun", mag: 6, cd: 60 / 85, dmg: [16, 3], rng: [6, 16], max: 18, pellets: 8, hs: 1.2, tro: 1.2, pin: .8, spread: .055, ads: .05, zoom: .1, reload: 2.2, tube: { intro: .35, beat: .5, out: 1.1 }, kick: 3.2, role: [3, 4], desc: "Eight pellets, nothing past 18 metres. The spread walks through a group of troopers in a room, and two shots put a pilot down close in." },
@@ -1173,7 +1174,7 @@ function slRow(host, label, mn, mx, st, get, set, show = (v) => v) { const row =
   r.oninput = () => { set(+r.value); v.textContent = show(+r.value); }; row.append(a, r, v); host.append(row); }
 function buildSettings() { const sb = $("s-snd"), mix = $("s-mix"), view = $("s-view"), pc = (v) => Math.round(v * 100) + "%"; mix.innerHTML = view.innerHTML = "";
   if (SND) { const on = !!SND.SET.on; sb.textContent = on ? "Sound is on" : "Sound is off"; sb.className = on ? "on" : ""; mix.style.opacity = on ? 1 : .45; const lv = (k, label, mx = 1.2) => slRow(mix, label, 0, mx, .01, () => SND.SET[k], (v) => { SND.SET[k] = v; SND.applyMix(); SND.saveMix(); }, pc);
-    lv("master", "Overall volume"); lv("weapons", "Weapons", 1.5); lv("impacts", "Hits and blasts", 1.5); lv("world", "Troops and machines", 1.5); lv("voice", "Voices", 1.5); lv("ambience", "Wind and weather", 1.5); lv("ui", "Menus and markers", 1.5); }
+    lv("master", "Overall volume"); lv("weapons", "Weapons", 1.5); lv("impacts", "Hits and blasts", 1.5); lv("world", "Troops and machines", 1.5); lv("voice", "Voices", 1.5); lv("ambience", "Wind and weather", 1.5); lv("foley", "Your footsteps and jumpkit", 1.5); lv("ui", "Menus and markers", 1.5); }
   else { sb.textContent = "No sound on this browser"; sb.disabled = true; }
   slRow(view, "Mouse speed", .3, 2.5, .05, () => CFG.sens, (v) => { CFG.sens = v; saveCfg(); }); slRow(view, "Field of view", 70, 115, 1, () => CFG.fov, (v) => { CFG.fov = v; saveCfg(); }); slRow(view, "Pixel size", 1, 6, 1, () => CFG.px, (v) => { CFG.px = v; saveCfg(); makeRTs(); });
   { const wx = $("s-wx"); wx.innerHTML = ""; for (const [k, n] of SKIES) { const b = document.createElement("button"); b.textContent = n; b.className = CFG.weather === k ? "on" : ""; b.onclick = () => { CFG.weather = WEATHER.state.weather = k; saveCfg(); buildSettings(); }; wx.append(b); } }
@@ -1484,7 +1485,7 @@ function netTick(dt) { stepRemote(dt); netT += dt; snapT += dt; pingT += dt;
 // what happens on this screen when another player does something
 const ACT = {
   foot: (slot, a) => { if (B.mp !== "host") return; if (a[0]) footAdd(slot, a[0]); credit(keyOf(slot), a[1] || 0); },
-  sh: (slot, a) => { const from = V3(a[0] * U, a[1] * U, a[2] * U), to = V3(a[3] * U, a[4] * U, a[5] * U); tracer(from, to, a[6] ? "#8fe0f0" : "#ffb890", a[6] ? 30000 : 9000, a[6] ? 1.6 : .5); flash(from, a[6] ? "#8fe0f0" : "#ffc477", 900, .06); snd("grunt_shot", { pos: [a[0], a[1], a[2]] }); },
+  sh: (slot, a) => { const from = V3(a[0] * U, a[1] * U, a[2] * U), to = V3(a[3] * U, a[4] * U, a[5] * U); tracer(from, to, a[6] ? "#8fe0f0" : "#ffb890", a[6] ? 30000 : 9000, a[6] ? 1.6 : .5); flash(from, a[6] ? "#8fe0f0" : "#ffc477", 900, .06); snd(a[6] ? "charge_fire" : "ember_ar", { pos: [a[0], a[1], a[2]] }); },
   back: (slot) => { const rp = RPS.get(slot); if (rp && B.mp === "host") spend(rp.side, 1); },
   pdown: (slot) => { const rp = RPS.get(slot); if (!rp) return; if (B.mp === "host" && OP.phase === "retreat" && rp.side !== OP.atk) refund(2); if (B.mp === "host") for (const w of B.cmds) if (B.side[w] !== rp.side) credit(w, 40 / Math.max(1, B.cmds.filter((k) => B.side[k] !== rp.side).length)); if (rp.side === "foe") { snd("kill"); say("An enemy pilot is down.", 2.5); if (P.lastPhit && P.lastPhit.slot === slot && performance.now() - P.lastPhit.t < 2500) P.meter = Math.min(100, P.meter + 10); } else say((rp.name || "Your teammate") + " is down.", 2.5); },
   tdrop: (slot, a) => { const rp = RPS.get(slot); if (!rp) return; callTitan(rp.side, a[0], a[1], a[2]); DROPS[DROPS.length - 1].ghost = true; say(rp.side === "foe" ? "An enemy Titan is dropping." : (rp.name || "Your teammate") + " has called a Titan.", 3); },

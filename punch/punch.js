@@ -1,4 +1,4 @@
-/* Punch: a layered sound engine for shooters (v0.5, 2026-11-19).
+/* Punch: a layered sound engine for shooters (v0.6, 2026-12-01: Ember AR layer set, space tails, distance bands, power classes, pilot Foley).
    Started fresh for Machine-Fall FPS. It does not use or need gk-audio.js.
 
    How a sound is built: every sound in the BANK is a stack of layers that play together.
@@ -18,15 +18,28 @@
    PUNCH.loop(name, opts)            a looping bed or engine (bank entries marked loop). Returns { set({ pos, gain, pitch }), stop(fade) }.
    PUNCH.cmd(id) / PUNCH.titan(id)   speak a line from the command voice pack in use (PUNCH.voicePack: "mil" or "mac") or from the Titan's voice.
                                      Lines wait their turn, one at a time per voice, and a line that has waited too long is dropped.
-   punch-director.js watches the game's own state every frame and calls these, so the game's files need no voice or ambience hooks. */
+   punch-director.js watches the game's own state every frame and calls these, so the game's files need no voice or ambience hooks.
+
+   v0.6 (Audio Pipeline v2 slice, see the Glass Clink Games vault):
+   - layer.space ("open" | "urban" | "room" | "hall"): the layer only plays in that kind of space. The space is found by
+     a few rays round the shooter (PUNCH.probe, set by the game) and kept for a moment. PUNCH.spaceForce pins it for tests.
+   - layer.band ("near" | "mid" | "far"): close, middle and distant versions of a sound, crossfaded by distance in metres.
+   - sound.pc (0-5): power class. Each class has one range (PC_RANGE) past which the sound fades out, so like sounds fade alike.
+   - The "foley" bus holds the pilot's own steps, landings, slides and jumpkit (played by punch-director.js). */
 (function (root) {
   "use strict";
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = Math.random;
-  const SET = { on: 1, master: .8, weapons: 1, impacts: 1, world: 1, ui: 1, voice: 1, ambience: 1, tail: 1, duck: 1, sub: 1 };
-  const BUSES = ["weapons", "impacts", "world", "ui", "voice", "ambience"];
+  const SET = { on: 1, master: .8, weapons: 1, impacts: 1, world: 1, ui: 1, voice: 1, ambience: 1, foley: 1, tail: 1, duck: 1, sub: 1 };
+  const BUSES = ["weapons", "impacts", "world", "ui", "voice", "ambience", "foley"];
+  /* power classes: how far (metres) a sound of each class can be heard. P0 whisper, P1 quiet, P2 normal, P3 loud, P4 very loud, P5 extreme */
+  const PC_RANGE = [6, 15, 35, 1000, 1600, 1e9];
+  /* distance bands (metres): near is the close shot, mid the report from a few blocks away, far the thud across the map */
+  const BAND = { near: (d) => 1 - .85 * clamp((d - 25) / 60, 0, 1), mid: (d) => clamp((d - 15) / 45, 0, 1) * (1 - clamp((d - 160) / 140, 0, 1)), far: (d) => clamp((d - 120) / 180, 0, 1) };
 
   /* ---------- the bank ---------- */
-  const T = (f0, f1, dur, gain) => ({ id: "thump", synth: 1, f0, f1, dur, gain });
+  const T = (f0, f1, dur, gain, more) => Object.assign({ id: "thump", synth: 1, f0, f1, dur, gain }, more);
+  const FS = (surf) => Array.from({ length: 6 }, (_, i) => "ab_fs_" + surf + "_0" + (i + 1));
+  const TAILS = (gain, more) => ["open", "urban", "room", "hall"].map((sp) => Object.assign({ id: "tail_" + sp, s: "ab_wpn_shared_tail_" + sp + "_01", gain: gain * ({ open: 1, urban: 1.1, room: .9, hall: 1 })[sp], delay: .04, pv: .04, space: sp, choke: 1 }, more));
   const BANK = {
     carbine: { group: "Carbine", label: "Carbine shot", bus: "weapons", tail: .5, duck: .4, rate: .095, layers: [
       { id: "crack", s: "carbine_crack", gain: .8, hp: 500, pv: .04, gv: .08, decay: .05, hold: .02 },
@@ -36,6 +49,16 @@
       { id: "mech", s: "mech", gain: .1, hp: 1200, delay: .035, pv: .05 },
       { id: "tail", s: "tail_small", gain: .1, delay: .05, pv: .05, choke: 1 },
       { id: "brass", s: "shells", gain: .035, hp: 2500, delay: .28, pv: .15, chance: .3 }] },
+    ember_ar: { group: "Ember AR (v2 slice)", label: "Ember AR shot: full layer set", bus: "weapons", tail: .1, duck: .45, rate: .092, ref: 10, pc: 3, layers: [
+      { id: "crack", s: "ab_wpn_emberar_crack_01", gain: .5, hp: 700, pv: .04, gv: .08, decay: .03, hold: .012, band: "near" },
+      { id: "body", s: ["ab_wpn_emberar_body_01", "ab_wpn_emberar_body_02"], gain: .62, pv: .03, gv: .06, decay: .055, hold: .02, cut: .45, choke: 1, band: "near" },
+      { id: "sub", s: "carbine_sub", gain: .26, lp: 160, pv: .02, decay: .06, hold: .02, cut: .4, choke: 1, band: "near" },
+      T(95, 42, .11, .22, { band: "near" }),
+      { id: "mech", s: ["ab_wpn_emberar_mech_01", "mech"], gain: .1, hp: 1200, delay: .03, pv: .05, band: "near" },
+      ...TAILS(.17),
+      { id: "dist_mid", s: "ab_wpn_emberar_distmid_01", gain: .6, pv: .05, gv: .1, band: "mid" },
+      { id: "dist_far", s: "ab_wpn_emberar_distfar_01", gain: .4, pv: .05, gv: .1, band: "far" },
+      { id: "brass", s: "shells", gain: .035, hp: 2500, delay: .28, pv: .15, chance: .3, band: "near" }] },
     reload: { group: "Carbine", label: "Carbine reload", bus: "weapons", tail: .08, layers: [
       { id: "mag", s: "reload_mag", gain: .22, delay: .15, pv: .03 }, { id: "bolt", s: "reload_bolt", gain: .26, delay: 1.02, pv: .03 }] },
     dry: { group: "Carbine", label: "Empty click", bus: "weapons", tail: .05, layers: [{ id: "click", s: "dry", gain: .2, pv: .04 }] },
@@ -187,6 +210,14 @@
     amb_wind: { group: "Ambience", label: "Wind (loop)", bus: "ambience", loop: 1, wide: 1, layers: [{ id: "bed", s: "loop_wind", gain: .16 }] },
     amb_battle: { group: "Ambience", label: "Fighting in the distance", bus: "ambience", tail: .5, layers: [{ id: "burst", s: ["battle_a", "battle_b"], gain: .13, lp: 3500, pv: .15, gv: .3 }] },
     amb_rain: { group: "Ambience", label: "Rain (loop)", bus: "ambience", loop: 1, wide: 1, layers: [{ id: "bed", s: "loop_rain", gain: .13 }] },
+    /* ---------- the pilot's own movement (v0.6; played by punch-director.js) ---------- */
+    fs_dirt: { group: "Pilot movement", label: "Footstep on dirt", bus: "foley", tail: 0, pc: 1, ref: 3, layers: [{ id: "step", s: FS("dirt"), gain: .5, pv: .06, gv: .15 }] },
+    fs_concrete: { group: "Pilot movement", label: "Footstep on concrete", bus: "foley", tail: .03, pc: 1, ref: 3, layers: [{ id: "step", s: FS("concrete"), gain: .5, pv: .06, gv: .15 }] },
+    fs_metal: { group: "Pilot movement", label: "Footstep on metal", bus: "foley", tail: .04, pc: 1, ref: 3, layers: [{ id: "step", s: FS("metal"), gain: .45, pv: .06, gv: .15 }] },
+    fs_land_dirt: { group: "Pilot movement", label: "Landing on dirt", bus: "foley", tail: 0, pc: 2, ref: 4, layers: [{ id: "thud", s: "ab_fs_land_dirt_01", gain: .55, pv: .05, gv: .1 }, { id: "step", s: FS("dirt"), gain: .25, delay: .06, pv: .08 }, T(70, 35, .12, .18)] },
+    fs_land_hard: { group: "Pilot movement", label: "Landing on concrete or metal", bus: "foley", tail: .04, pc: 2, ref: 4, layers: [{ id: "slam", s: "ab_fs_land_hard_01", gain: .55, pv: .05, gv: .1 }, { id: "step", s: FS("concrete"), gain: .22, delay: .06, pv: .08 }, T(80, 38, .1, .15)] },
+    fs_slide: { group: "Pilot movement", label: "Slide", bus: "foley", tail: 0, pc: 2, ref: 4, layers: [{ id: "scrape", s: "ab_fs_slide_01", gain: .45, pv: .06, gv: .1 }] },
+    fs_jumpkit: { group: "Pilot movement", label: "Jumpkit burst (double jump)", bus: "foley", tail: .05, pc: 3, ref: 6, layers: [{ id: "burst", s: "ab_fs_jumpkit_01", gain: .4, pv: .06, gv: .1, decay: .2, hold: .1 }, T(90, 45, .1, .12)] },
     thunder: { group: "Ambience", label: "Thunder", bus: "ambience", tail: .5, layers: [{ id: "roll", s: "thunder", gain: .3, pv: .1, gv: .2 }] },
   };
   /* ---------- the voices: what each line says. The same ids are spoken by both command packs. ---------- */
@@ -273,6 +304,16 @@
     return loading;
   }
 
+  /* ---------- what kind of space a sound is in (v0.6) ----------
+     Eight flat rays and one up, from a point: a low roof with walls close all round is a room, a roof with walls
+     further out is a hall, open sky with buildings near is a street (urban), anything else is open ground. */
+  const spaceCache = new Map(); let earSpace = "open", earAt = -9;
+  function spaceAt(x, y, z) { if (PUNCH.spaceForce) return PUNCH.spaceForce; const pr = PUNCH.probe; if (!pr) return "open";
+    const key = Math.round(x / 4) + "," + Math.round(y / 3) + "," + Math.round(z / 4), now = ctx ? ctx.currentTime : 0, c = spaceCache.get(key); if (c && now - c.t < 1.5) return c.s;
+    let sp = "open"; try { const up = pr(x, y + 1.4, z, 0, 1, 0, 40); let near = 0, mid = 0; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, h = pr(x, y + 1.4, z, Math.cos(a), 0, Math.sin(a), 60); if (h < 14) near++; if (h < 35) mid++; }
+      sp = up < 9 && near >= 5 ? "room" : up < 40 && mid >= 5 ? "hall" : mid >= 3 ? "urban" : "open"; } catch (e) {}
+    if (spaceCache.size > 400) spaceCache.clear(); spaceCache.set(key, { s: sp, t: now }); return sp; }
+
   /* ---------- where a sound is ---------- */
   function place(pos, ref) { const dx = pos[0] - L.x, dy = pos[1] - L.y, dz = pos[2] - L.z, dist = Math.hypot(dx, dy, dz), inv = 1 / Math.max(dist, .001);
     const rx = -L.fz, rz = L.fx, rl = Math.hypot(rx, rz) || 1, front = (dx * L.fx + dy * L.fy + dz * L.fz) * inv;
@@ -285,9 +326,12 @@
     const now = ctx.currentTime; if (d.cool && now - (lastAt[name] || -9) < d.cool) return NONE; lastAt[name] = now;
     if (voices > 48 && d.bus !== "weapons" && d.bus !== "ui") return NONE;
     // where it is: distance sets the volume, the dullness, how much echo it carries, and how late it arrives
-    let g = o.gain ?? 1, pan = 0, cutoff = 0, wet = d.tail ?? 0, delay = o.delay || 0, dist = 0, farK = 0;
-    if (o.pos) { const pl = place(o.pos, d.ref || 4); dist = pl.dist; g *= pl.g; if (g < .004) return NONE; pan = pl.pan; cutoff = pl.cut;
+    let g = o.gain ?? 1, pan = 0, cutoff = 0, wet = d.tail ?? 0, delay = o.delay || 0, dist = 0, farK = 0, gBand = 1;
+    if (o.pos) { const pl = place(o.pos, d.ref || 4); dist = pl.dist; g *= pl.g; pan = pl.pan; cutoff = pl.cut;
+      if (d.pc != null) { const R = PC_RANGE[d.pc]; g *= clamp((R - dist) / (R * .35), 0, 1); gBand = Math.min(5, Math.pow(Math.max(dist, d.ref || 4) / (d.ref || 4), .3)); }   // a mid or far report fades much less than the close shot
+      if (g < .004 && !(d.pc != null && g * gBand >= .004)) return NONE;
       wet *= clamp(1 + dist / 35, 1, 3.5); delay += dist / 343; farK = clamp((dist - 15) / 45, 0, 1); }
+    const hasSpace = d.layers.some((l) => l.space), space = !hasSpace ? null : o.space || (o.pos ? spaceAt(o.pos[0], o.pos[1], o.pos[2]) : (ctx.currentTime - earAt > .25 ? (earAt = ctx.currentTime, earSpace = spaceAt(L.x, L.y - 1.6, L.z)) : earSpace));
     const t0 = now + delay, out = ctx.createGain(); out.gain.value = g; let last = out;
     if (cutoff && cutoff < 16000) { const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = cutoff; f.Q.value = .4; last.connect(f); last = f; }
     if (o.pos && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; last.connect(p); last = p; }
@@ -297,7 +341,9 @@
     for (const l of d.layers) {
       if (o.solo ? o.solo !== l.id : l.mute) continue; if (l.chance != null && rnd() > l.chance) continue;
       if (l.far && farK <= 0) continue;   // a far layer is the report you only hear from a distance
-      const lg = l.gain * (1 + (rnd() * 2 - 1) * (l.gv || 0)) * (o.layerGain?.[l.id] ?? 1) * (l.far ? farK : l.near ? 1 - farK * .8 : 1), at = t0 + (l.delay || 0), v = ctx.createGain(); let src, dur;
+      if (l.space && l.space !== space) continue;   // only the echo of the space the shot is in
+      const bw = l.band ? BAND[l.band](dist) * (l.band === "near" ? 1 : gBand) : 1; if (bw < .02) continue;
+      const lg = l.gain * (1 + (rnd() * 2 - 1) * (l.gv || 0)) * (o.layerGain?.[l.id] ?? 1) * (l.far ? farK : l.near ? 1 - farK * .8 : 1) * bw, at = t0 + (l.delay || 0), v = ctx.createGain(); let src, dur;
       if (l.synth) { if (SET.sub <= 0) continue; src = ctx.createOscillator(); src.type = "sine"; src.frequency.setValueAtTime(l.f0, at); src.frequency.exponentialRampToValueAtTime(l.f1, at + l.dur); dur = l.dur;
         v.gain.setValueAtTime(0, at); v.gain.linearRampToValueAtTime(lg * SET.sub, at + .003); v.gain.exponentialRampToValueAtTime(.001, at + l.dur); src.connect(v); }
       else { const buf = buffers[pick(l, name + l.id)]; if (!buf) continue; src = ctx.createBufferSource(); src.buffer = buf;
@@ -342,7 +388,7 @@
     const a = VQ.titan.q[0], b = VQ.cmd.q[0], ch = a && (!b || a.pri >= b.pri) ? VQ.titan : b ? VQ.cmd : null; if (!ch) return;
     const it = ch.q.shift(); play(it.name); ch.until = now + buffers[BANK[it.name].layers[0].s].duration + .4; }
 
-  const PUNCH = { version: "0.5", ears: L, SET, BANK, DEFAULTS, SAMPLES, BUSES, CREDITS, start, play, loop, say, pump, edits, buffers, voicePack: "mil", VOICE,
+  const PUNCH = { version: "0.6", spaceAt, PC_RANGE, BAND, probe: null, spaceForce: null, get space() { return earSpace; }, ears: L, SET, BANK, DEFAULTS, SAMPLES, BUSES, CREDITS, start, play, loop, say, pump, edits, buffers, voicePack: "mil", VOICE,
     cmd(id, o) { return say("vo_" + PUNCH.voicePack + "_" + id, o); }, titan(id, o) { return say("vo_ti_" + id, o); }, get voiceReady() { return voiceReady; },
     get ctx() { return ctx; }, get ready() { return ready; }, get voices() { return voices; }, get meter() { return meter; }, get reduction() { return comp ? comp.reduction : 0; },
     listener(x, y, z, fx, fy, fz) { L.x = x; L.y = y; L.z = z; const l = Math.hypot(fx, fy, fz) || 1; L.fx = fx / l; L.fy = fy / l; L.fz = fz / l; pump(); },
