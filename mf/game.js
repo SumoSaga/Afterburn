@@ -568,7 +568,7 @@ function cone(w) { const H = HANDLING[gunKind()] || HANDLING.carbine, run = clam
   if (v4()) { const k = gunKind(); if (k === "lmg" && P.grounded && K.KeyC && P.crouchLatch) return c * V4.guns.lmgCrouchSpread; if (k === "smg" && (P.wall || P.sliding)) return c * V4.guns.smgParkour; } return c; }
 function aimCone(c) { const r = c * Math.sqrt(rnd()), a = rnd() * Math.PI * 2; cam.getWorldDirection(_f); _r.set(1, 0, 0).applyQuaternion(cam.quaternion); _u.set(0, 1, 0).applyQuaternion(cam.quaternion); _d.copy(_f).addScaledVector(_r, Math.cos(a) * r).addScaledVector(_u, Math.sin(a) * r).normalize(); _o.copy(cam.position).divideScalar(U); }
 function kickGun(w) { const H = HANDLING[gunKind()] || HANDLING.carbine, n = P.shotN < H.kick.length ? P.shotN : H.kick.length - H.loop + ((P.shotN - H.kick.length) % H.loop), k = H.kick[n], a = P.ads, D = Math.PI / 180;
-  const up = k[0] * D * lerp(.65, 1, a) * (K.KeyC && P.crouchLatch ? .85 : 1), side = (k[1] * lerp(.5, 1, a) + (rnd() - .5) * .3 * (1 - a)) * D; P.pitch += up; P.yaw -= side; P.rcP += up; P.rcY += side; P.shotN++; P.rcT = 0;
+  const up = k[0] * D * lerp(.65, 1, a) * (K.KeyC && P.crouchLatch ? .85 : 1), side = (k[1] * lerp(.5, 1, a) + (rnd() - .5) * .3 * (1 - a)) * D; P.pitch = clamp(P.pitch + up, -1.5, 1.5); P.yaw -= side; P.rcP += up; P.rcY += side; P.shotN++; P.rcT = 0;
   P.bloom = Math.min(H.most, P.bloom + H.bloom); }
 function aimRay(spread) { if (!smartAim(_f)) cam.getWorldDirection(_f); _r.set(1, 0, 0).applyQuaternion(cam.quaternion); _u.set(0, 1, 0).applyQuaternion(cam.quaternion); _d.copy(_f).addScaledVector(_r, (rnd() - .5) * spread * 2).addScaledVector(_u, (rnd() - .5) * spread * 2).normalize(); _o.copy(cam.position).divideScalar(U); }
 function titanHit(o, d, best, team) { let who = null; for (const t of TITANS) { if (!t.alive || t.team === team) continue; const tt = rayBox(o, d, [t.pos.x - t.r, t.pos.y, t.pos.z - t.r], [t.pos.x + t.r, t.pos.y + t.h, t.pos.z + t.r], best); if (tt < best) { best = tt; who = t; } } return { best, who }; }
@@ -595,7 +595,7 @@ function fireCarbine() { const w = pw(); if (w.lob) { P.ammo--; snd(w.snd, { pit
 }
 let chargeSnd = null;
 function fireCharge() {
-  if (chargeSnd) { chargeSnd.stop(.03); chargeSnd = null; } snd("charge_fire"); snd("charge_cool"); P.charge = 0; P.glinted = false; P.fireCd = .9; P.atMag--; P.kick = 1; VM.kick(3.2); flashT = .08; if (!runOn && !runDone) runOn = true; aimRay(0); P.pitch += .02; coolFx = .5;
+  if (chargeSnd) { chargeSnd.stop(.03); chargeSnd = null; } snd("charge_fire"); snd("charge_cool"); P.charge = 0; P.glinted = false; P.fireCd = .9; P.atMag--; P.kick = 1; VM.kick(3.2); flashT = .08; if (!runOn && !runDone) runOn = true; aimRay(0); P.pitch = clamp(P.pitch + .02, -1.5, 1.5); coolFx = .5;
   let best = rayWorld(_o, _d, 260); const gh = gruntHit(_o, _d, best); best = gh.best; const th = titanHit(_o, _d, best, "you"); best = th.best; const rh = rpHit(_o, _d, best); best = rh.best;
   const end = _o.clone().addScaledVector(_d, best), eu = toU(end), from = muzzleAt(.2, .16, .8); tracer(from, eu, "#8fe0f0", 30000, 1.6); flash(from, "#8fe0f0", 2600, .14); flash(eu, "#8fe0f0", 2200, .2);
   puff(eu, { n: 18, color: "#d8f8ff", hot: 3, size: 4, life: .35, vel: () => V3((rnd() - .5) * 110, rnd() * 90, (rnd() - .5) * 110) }); ringFx(eu, "#8fe0f0", 30, .3);
@@ -891,7 +891,7 @@ function arcRetreat(o, p) { o.fleeT = 6; let best = null, bd = 45; for (const q 
 const VS = { visible: false };
 function stepGun(dt) {
   if (P.atMag == null) atFill(); critT -= dt; lockWarn -= dt; myBlind -= dt; huntStep(dt);
-  P.fireCd -= dt; P.kick = Math.max(0, P.kick - dt * 5); { const H = HANDLING[gunKind()] || HANDLING.carbine; P.rcT = (P.rcT || 0) + dt; if (P.rcT > Math.max(.14, pw().cd * 1.4)) P.shotN = 0; if (P.rcT > Math.min(.3, pw().cd + .08)) { P.bloom = Math.max(0, P.bloom - H.rec * dt); const k = Math.min(1, dt * 7), tp = P.rcP * k, ty = P.rcY * k; P.pitch -= tp * H.back; P.yaw += ty * H.back; P.rcP -= tp; P.rcY -= ty; } } flashT -= dt; hitT -= dt; stepNades(dt); stepSeek(dt);
+  P.fireCd -= dt; P.kick = Math.max(0, P.kick - dt * 5); { const H = HANDLING[gunKind()] || HANDLING.carbine; P.rcT = (P.rcT || 0) + dt; if (P.rcT > Math.max(.14, pw().cd * 1.4)) P.shotN = 0; if (P.rcT > Math.min(.3, pw().cd + .08)) { P.bloom = Math.max(0, P.bloom - H.rec * dt); const k = Math.min(1, dt * 7), tp = P.rcP * k, ty = P.rcY * k; P.pitch = clamp(P.pitch - tp * H.back, -1.5, 1.5); P.yaw += ty * H.back; P.rcP -= tp; P.rcY -= ty; } } flashT -= dt; hitT -= dt; stepNades(dt); stepSeek(dt);
   const t = P.titan, out = t || P.dead > 0 || P.seq; if (out) { P.swapT = P.nadeT = P.meleeT = P.kitT = -1; }
   // the moves the hands make: each has its own clock, and the thing it does happens part way through
   if (P.swapT >= 0) { const was = P.swapT; P.swapT += dt; const SW = swapLen(); if (was < SW * .42 && P.swapT >= SW * .42) { if (P.weapon !== 1) P.mags[P.weapon] = P.ammo; P.weapon = P.swapTo; if (P.weapon !== 1) P.ammo = P.mags[P.weapon]; snd("raise"); } if (P.swapT >= SW) { P.swapT = -1; VM.bump(-1.2); } }
@@ -940,9 +940,15 @@ function campWatch() { if (campDone || B.mp || !B.over || !pendingFor(MAPKEY)) r
 
 /* ---------- input ---------- */
 const cv = renderer.domElement;
-function wantLock() { try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => { noLock = true; }); } catch (e) { noLock = true; } }
-document.addEventListener("pointerlockchange", () => { const was = locked; locked = document.pointerLockElement === cv; if (!locked) { mouseDown = false; for (const k in K) K[k] = false; if (was && started && !panelOpen && !MAP.on) openSettings(); } });   // Escape frees the mouse, and that is the way into Settings
-document.addEventListener("pointerlockerror", () => { noLock = true; });
+/* A refused lock is usually the browser's cool-down (Chrome refuses a new lock for about a second after Escape frees the mouse),
+   not a browser without pointer lock. Falling back to free-cursor look for good on that one refusal left the cursor to hit the
+   bottom of the screen, and then the view couldn't go down any further (P100). Now only repeated refusals outside the cool-down,
+   or no pointer lock at all, switch to free-cursor look; otherwise the field says "click to take the mouse back". */
+let lockFails = 0, unlockAt = -1e9;
+function lockFailed() { if (performance.now() - unlockAt < 1600) return; if (++lockFails >= 4) noLock = true; }
+function wantLock() { if (!cv.requestPointerLock) { noLock = true; return; } try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(lockFailed); } catch (e) { lockFailed(); } }
+document.addEventListener("pointerlockchange", () => { const was = locked; locked = document.pointerLockElement === cv; if (locked) lockFails = 0; else unlockAt = performance.now(); if (!locked) { mouseDown = false; for (const k in K) K[k] = false; if (was && started && !panelOpen && !MAP.on) openSettings(); } });   // Escape frees the mouse, and that is the way into Settings
+document.addEventListener("pointerlockerror", lockFailed);
 const active = () => started && !panelOpen && (locked || noLock || MAP.on);
 function toggleMap() { if (MAP.on) { setMap(false); wantLock(); } else { setMap(true); for (const k in K) K[k] = false; mouseDown = false; if (document.pointerLockElement) document.exitPointerLock(); } }
 function useKey() { if (P.seq || P.titan || P.rodeo) return; const near = (t, r) => t.alive && t.doom <= 0 && Math.hypot(t.pos.x - P.pos.x, t.pos.z - P.pos.z) < r && Math.abs(t.pos.y - P.pos.y) < 9;
