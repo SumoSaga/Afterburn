@@ -9,6 +9,7 @@
 import { THREE, U, clamp, lerp, charMat, grad } from "./engine.js";
 import { loadModel, puppet as wear } from "./puppet.js";
 import { MECH_BLOCKS } from "./mechblocks.js";
+import { TARSENAL, fitArsenal, stepArsenal, recoilGun } from "./tarsenal.js";   // the new arsenal models, behind ?tarsenal
 import { build as build0, box as B, hull as H, drum as C, loft as Lf, ball as Bl } from "./parts.js";
 
 const SCHEMES = {
@@ -149,7 +150,7 @@ function makeRig0(team, o) {
     const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a)); v2.set(px, py, pz).addScaledVector(v1, -(px * v1.x + py * v1.y + pz * v1.z)); if (v2.lengthSq() < 1e-6) v2.set(0, -1, 0); v2.normalize();
     v3.copy(v1).multiplyScalar(a).addScaledVector(v2, h);   // the elbow, from the shoulder
     q1.setFromUnitVectors(DOWN, v2.copy(v3).normalize()); A.up.quaternion.copy(q1); v2.copy(v1).multiplyScalar(d).sub(v3).normalize(); q2.setFromUnitVectors(DOWN, v2); A.fore.quaternion.copy(q1).invert().multiply(q2); }
-  gun.scale.setScalar(gsc); const HOLD = { x: SH_X + .2, y: SH_Y - .38, z: -.05, blade: .55, grip: new THREE.Vector3(0, -.5, -.62), fore: new THREE.Vector3(0, -.42, -2.15), well: new THREE.Vector3(0, -.36, -1.2), mag: drumG, drum: drumG.children[0] }, hipL = new THREE.Vector3(-1.5, -.3, .5), drops = [], key = (u, K) => { if (u <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (u <= K[i][0]) { const a = K[i - 1], b = K[i], k = (u - a[0]) / (b[0] - a[0] || 1); return a[1] + (b[1] - a[1]) * (k * k * (3 - 2 * k)); } return K[K.length - 1][1]; }; let reWas = -1;
+  gun.scale.setScalar(gsc); const HOLD = { x: SH_X + .2, y: SH_Y - .38, z: -.05, blade: .55, grip: new THREE.Vector3(0, -.5, -.62), fore: new THREE.Vector3(0, -.42, -2.15), well: new THREE.Vector3(0, -.36, -1.2), mag: drumG, drum: drumG.children[0] }, hipL = new THREE.Vector3(-1.5, -.3, .5), pouchL = new THREE.Vector3(-1.1, -.55, .15), drops = [], key = (u, K) => { if (u <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (u <= K[i][0]) { const a = K[i - 1], b = K[i], k = (u - a[0]) / (b[0] - a[0] || 1); return a[1] + (b[1] - a[1]) * (k * k * (3 - 2 * k)); } return K[K.length - 1][1]; }; let reWas = -1;
   const tR = new THREE.Vector3(), tL = new THREE.Vector3(), hang = new THREE.Vector3(), swing = new THREE.Vector3();
   torso.scale.set(bulk, 1, bulk); hips.scale.set(bulk, 1, bulk);
   { // the block body in place of the built plates
@@ -206,7 +207,7 @@ function makeRig0(team, o) {
     if (EM) { const at = EM[0], mat = LIT[EM[1]], put2 = (par, x, y, z) => { const j = new THREE.Object3D(); j.position.set(x, y, z); par.add(j); build(j, EM[2], S, mat); if (!MODS.e) MODS.e = j; };
       if (at === "arm") put2(armL.fore, 0, 0, 0); else if (at === "gun") put2(gun, 0, 0, 0); else if (at === "back") put2(torso, 0, SH_Y - .2, back + .1); else for (const L of legs) put2(L.shin, 0, 0, 0); }
     if (o.lo.kit === "coax") { const j = new THREE.Object3D(); j.position.set(SH_X + .05, SH_Y + .42, .1); torso.add(j); build(j, [B(.3, .3, .4, 0, 0, 0, "frame"), C(.06, .6, 0, .15, -.45, "dark", "z", 6), [.05, .05, .03, 0, .15, -.76, "glow"]], S, LIT.white); MODS.kit = j; } }
-  const rig = { mods: MODS, armL, root, hips, torso, hatch, muzzle, pod, flash, gun, hold: HOLD, phase: Math.random(), aimYaw: 0, aimPitch: 0, low: 0,
+  const rig = { mods: MODS, armL, armR, legs, root, hips, torso, hatch, muzzle, pod, flash, gun, hold: HOLD, phase: Math.random(), aimYaw: 0, aimPitch: 0, low: 0,
     pose(dt, s) {
       const sp = Math.abs(s.speed || 0), sg = (s.speed || 0) < 0 ? -1 : 1, amt = clamp(sp / 1.4, 0, 1), kn = clamp(s.kneel || 0, 0, 1), limp = s.limp ? 1 : 0;
       rig.phase = (rig.phase + sp * dt / 3.6) % 1;
@@ -220,7 +221,8 @@ function makeRig0(team, o) {
         L.thigh.rotation.x = dir + k1; L.thigh.rotation.z = L.sd * (HV ? .13 : .05); L.foot.rotation.z = HV ? -L.sd * .13 : 0; L.shin.rotation.x = -(Math.PI - k2); L.foot.rotation.x = -(L.thigh.rotation.x + L.shin.rotation.x) + (lift > 0 ? -.25 * Math.sin(Math.PI * clamp((p - .62) / .38, 0, 1)) : 0) - (i ? 0 : kn * .5); });
       // it turns to its aim heavily, a little behind the pilot's hand
       const kY = 1 - Math.exp(-dt * 6.5); rig.aimYaw += ((s.aimYaw || 0) - rig.aimYaw) * kY; rig.aimPitch += ((s.aimPitch || 0) - rig.aimPitch) * kY;
-      const H = rig.hold, BLADE = H.blade, re = H.mag && s.reload >= 0 && !limp ? s.reload : -1, rec = s.recoil || 0, pu = s.punch || 0, lowTo = Math.max(limp, kn * .85); rig.low += (lowTo - rig.low) * (1 - Math.exp(-dt * 5)); const low = rig.low, up = 1 - low;
+      const H = rig.hold, BLADE = H.blade, re = (H.mag || H.rpart) && s.reload >= 0 && !limp ? s.reload : -1, rec = s.recoil || 0, pu = s.punch || 0, lowTo = Math.max(limp, kn * .85); rig.low += (lowTo - rig.low) * (1 - Math.exp(-dt * 5)); const low = rig.low, up = 1 - low;
+      if (rig.arsenal) stepArsenal(rig, dt, s, re);   // the arsenal's clips first, so the hands find its parts where they are this frame
       // a rifleman's stance: the body turned off the line of fire, left shoulder forward, the rifle across it and pointing where it looks
       torso.rotation.set(-kn * .2 - limp * .45 + rec * .03 + .05 * up, (rig.aimYaw - BLADE * up) * (1 - limp) + pu * .7 - hips.rotation.y, -hips.rotation.z * .6, "YXZ");
       hatch.rotation.x = clamp(s.hatch || 0, 0, 1) * 1.95;
@@ -228,12 +230,15 @@ function makeRig0(team, o) {
          leaves the handguard, takes the drum and pulls it down and off (it falls), goes to the hip for a fresh one, pushes
          it up into the well, and goes back to the handguard as the rifle comes down. re runs 0 to 1. */
       const rUp = re < 0 ? 0 : key(re, [[0, 0], [.12, 1], [.8, 1], [1, 0]]), hk = re < 0 ? 0 : key(re, [[0, 0], [.08, 0], [.2, 1], [.32, 1], [.42, 2], [.5, 2], [.6, 1], [.7, 1], [.84, 0], [1, 0]]), mOff = re < 0 ? 0 : re < .33 ? key(re, [[0, 0], [.22, 0], [.32, -.9]]) : key(re, [[.33, -1.4], [.58, -1.4], [.68, 0]]), seat = re < 0 ? 0 : key(re, [[.66, 0], [.685, 1], [.76, 0]]);
-      gun.position.set(H.x - low * .1 - rUp * .1, H.y - low * .5 + w * .03 * amt + rUp * .12 + seat * .07, H.z + low * .1); gun.rotation.set(rig.aimPitch * up * (1 - rUp) - low * .95 + rec * .05 + rUp * .3, BLADE * up + low * .15 + rUp * .1, w * .03 * amt - low * .2 - rUp * .45, "YXZ"); gun.translateZ(rec * .24); gun.updateMatrix();
+      gun.position.set(H.x - low * .1 - rUp * .1, H.y - low * .5 + w * .03 * amt + rUp * .12 + seat * .07, H.z + low * .1); gun.rotation.set(rig.aimPitch * up * (1 - rUp) - low * .95 + rec * .05 + rUp * .3, BLADE * up + low * .15 + rUp * .1, w * .03 * amt - low * .2 - rUp * .45, "YXZ"); if (rig.arsenal) recoilGun(rig, gun); else gun.translateZ(rec * .24); gun.updateMatrix();
       tR.copy(H.grip).applyMatrix4(gun.matrix); tL.copy(H.fore).applyMatrix4(gun.matrix);
       if (H.mag) { H.mag.position.y = mOff; H.mag.visible = re < 0 || re < .33 || re > .52;
         if (re >= 0) { hang.copy(H.well); hang.y += mOff - .1; hang.applyMatrix4(gun.matrix); if (hk <= 1) tL.lerp(hang, hk); else tL.copy(hang).lerp(hipL, hk - 1); }
         if (re >= .33 && reWas < .33 && reWas >= 0 && root.parent) { const d = H.drum.clone(); H.mag.updateWorldMatrix(true, false); d.applyMatrix4(H.mag.matrixWorld); d.matrixAutoUpdate = true; d.matrix.decompose(d.position, d.quaternion, d.scale); root.parent.add(d); drops.push({ m: d, vy: 0, t: 0, floor: root.position.y + 4 }); }   // the spent drum goes to the ground
         reWas = re; }
+      else if (H.rpart && re >= 0) { gun.updateMatrixWorld(true); H.rpart.getWorldPosition(hang); gun.parent.worldToLocal(hang);   // the new arsenal: the hand rides the reload part its clip moves
+        const ha = key(re, [[0, 0], [.05, 0], [.19, 1], [.26, 1], [.4, 2], [.44, 2], [.61, 1], [.67, 1], [.93, 0], [1, 0]]);   // longer hand moves than the drum reload: the walker gate (20 deg a frame)
+        if (ha <= 1) tL.lerp(hang, ha); else tL.copy(hang).lerp(pouchL, ha - 1); }
       for (let i = drops.length - 1; i >= 0; i--) { const d = drops[i]; d.t += dt; d.vy -= 9.8 * U * dt; d.m.position.y = Math.max(d.floor, d.m.position.y + d.vy * dt); if (d.m.position.y > d.floor) d.m.rotation.x += dt * 2; if (d.t > 6) { d.m.removeFromParent(); drops.splice(i, 1); } }
       if (pu > 0) { swing.set(.3 - pu * 1.2, 2.3 - pu * 1.2, -2.3); tL.lerp(swing, Math.min(1, pu * 2.2)); }   // the left hand lets go of the rifle and brings the blade across
       if (limp) { hang.set(-SH_X - .2, SH_Y - 2.6, .3); tL.lerp(hang, .9); }
@@ -245,6 +250,7 @@ function makeRig0(team, o) {
     wreck() { root.traverse((o) => { if (!o.isMesh) return; if (o.material === charMat) { o.material = husk; } else o.visible = false; }); rig.pose(.5, { kneel: 1, limp: true, hatch: .7 }); },
   };
   if (MODEL) puppet(rig, { legs, armR, armL, bladeBack, bladeHand, gun, team });
+  if (TARSENAL && !MODEL) fitArsenal(rig, { team, lo: o.lo || {}, dims: { A2, L2 } });
   rig.pose(.016, {});
   return rig;
 }
