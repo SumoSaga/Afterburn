@@ -17,6 +17,7 @@ import { CAMP, TYPES as CTYPES, CARDS as CCARDS, newCampaign, cost as campCost, 
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { V4, patchTable } from "./tuning.js";
 import { META, CATS, TEST_ROBUX, initMeta, itemById, itemsIn, owns, canBuy, buy, resetTestRobux, ownedPaints, matchEnd, refreshOrders, orderTpl, canReroll, rerollOrder, claimOrder, WARBOND, wbTier, wbIntoTier, canClaimTier, claimTier, claimAllTiers, claimable, hasWarbondPass, boostOn, dayOf } from "./meta.js";
+import { MUTATORS, weekend, servers, filterServers, SIZES, community, FIRST_MATCH, AFTER_FIRST } from "./browse.js";
 import { WS, FACS, RULES, SYSTEMS, initWar, tick, warInfo, bracket, shareOf, fieldOf, hoursLeft, enlist, canReassign, underdog, foe, deployTo, pendingWar, rewardBonus, warResult, recap, skipHours, resetWar, warMatchesToday } from "./war.js";
 initMeta({ get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) }); refreshOrders();
 initWar({ get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) });
@@ -939,6 +940,7 @@ function restart() { for (const rp of RPS.values()) rp.titan = null; for (const 
     if (k.strike) { if (!B.assets.includes("strike")) B.assets.push("strike"); B.supply.you += 180; }
     if (k.turrets) for (const p of POINTS) if (p.sector < k.turrets) deploy("you", "turret", false, [p.x + 3, p.z + 3]);
     if (k.notes.length) later(1.5, () => say("The campaign gives you: " + k.notes.join(". ") + ".", 7)); }
+  if (!B.mp && firstTime()) for (const [t, m] of FIRST_MATCH) later(t, () => say(m, 7));
   { const wp = !B.mp && pendingWar(MAPKEY); if (wp && WS.s.enlist) later(1.5, () => say(`War match on ${SYSTEMS[wp.id].name} for the ${FACS[WS.s.enlist.fac].name}. A win pushes the front.`, 6)); } }
 let campDone = false;
 function campWatch() { if (campDone || B.mp || !B.over || !pendingFor(MAPKEY)) return; campDone = true; const msg = campResolve(B.over === "you", OP.max ? Math.min(1, OP.tickets / OP.max) : 0, OP.sector); say(msg + " Press T to go back to the war.", 0); }
@@ -1170,7 +1172,7 @@ let LDELT = 0;
    the rarer pages and the settings gear. Play keeps a 440px column on the left and the field open on the right, with the
    ready bar along the bottom: four pills that say what you are taking in, each a shortcut to where it is set, and the button
    that drops you in. What the menu last showed (solo or lobby, pilot or Titan) is kept under ab-ui. */
-const UI = (() => { let d = {}; try { d = JSON.parse(localStorage.getItem("ab-ui") || "{}") || {}; } catch (e) {} return { tab: "play", mode: ["lobby", "war"].includes(d.mode) ? d.mode : "solo", lsub: d.lsub === "titan" ? "titan" : "pilot" }; })();
+const UI = (() => { let d = {}; try { d = JSON.parse(localStorage.getItem("ab-ui") || "{}") || {}; } catch (e) {} return { tab: "play", mode: ["lobby", "war", "browse"].includes(d.mode) ? d.mode : "solo", lsub: d.lsub === "titan" ? "titan" : "pilot" }; })();
 const uiSave = () => { try { localStorage.setItem("ab-ui", JSON.stringify({ mode: UI.mode, lsub: UI.lsub })); } catch (e) {} };
 const FACCOL = { machine: "#38BDF8", militia: "#F97316" }, otherSide = (f) => (f === "machine" ? "militia" : "machine");
 function goTab(tab, sub) { if (tab !== "loadouts") { loClose(); LPOP = ""; } if (sub) { UI.lsub = sub; uiSave(); } if (tab !== "armory" && UI.tab === "armory") { armRestore(); ARM.confirm = false; } const bay = tab === "loadouts" ? UI.lsub : tab === "armory" ? armBay() : null;
@@ -1188,7 +1190,8 @@ function readyBar() { const el = $("m-pills"); if (!el) return; const ps = LOAD.
     + pill("deck", "Deck", `<span class="n">${ds.n}/${LIST_MAX}</span> · <span class="n">${ds.avg}</span> avg CP`, ds.n < LIST_MAX) + pill("doctrine", "Doctrine", pas ? pas[0] : "None", !pas);
   facPill(); cta(); }
 function cta() { const b = $("go"); if (!b) return; let nR = 0; try { nR = ROSTER.length; } catch (e) {} const empty = !LOAD.list[LOAD.side].length; let t = "Drop in", dis = empty;
-  if (UI.mode === "war") { const s = WS.s, wp = pendingWar(MAPKEY); t = wp ? "Drop in" : WUI.search ? "Searching" : !s.enlist || s.over ? "Enlist first" : "Deploy"; dis = dis || (!wp && (!!WUI.search || !s.enlist || !!s.over || !WUI.sel)); }
+  if (UI.mode === "browse") { t = "Drop in"; }
+  else if (UI.mode === "war") { const s = WS.s, wp = pendingWar(MAPKEY); t = wp ? "Drop in" : WUI.search ? "Searching" : !s.enlist || s.over ? "Enlist first" : "Deploy"; dis = dis || (!wp && (!!WUI.search || !s.enlist || !!s.over || !WUI.sel || (firstTime() && !BUI.early.war))); }
   else if (UI.mode === "lobby") { if (NET.role === "host") { t = "Start match"; dis = nR < 2; } else if (NET.role === "guest") { t = NET.open ? "Waiting for host" : "Linking"; dis = true; } else { t = "Host or join"; dis = true; } }
   b.innerHTML = t + (dis ? "" : " <span>▶</span>"); b.disabled = dis; b.title = empty ? "Your battlegroup has no squads. Add some in Battlegroup." : ""; }
 const kitOut = () => { try { if (typeof mpOn !== "undefined" && mpOn && NET.role === "guest" && !started) hello(); else if (NET.role === "host" && !started && ROSTER[0]) ROSTER[0].kit = myKit(); } catch (e) {} };   // in a lobby, the host hears about the change
@@ -1417,8 +1420,48 @@ $("m-war").addEventListener("click", (e) => { const t = e.target.closest("[data-
   else if (d.war === "skip6" || d.war === "skip24" || d.war === "skip1") { skipHours({ skip6: 6, skip24: 24, skip1: 1 }[d.war], now); WUI.recap = recap(now); }
   else if (d.war === "reset") { resetWar(now); WUI.recap = null; }
   buildWar(); cta(); });
+/* ---------- BROWSE, the weekend card and the first-match guide (Prototype 111) ----------
+   Browse is a fourth Play mode: a mock Server Browser (Roblox needs a real server) and Community Maps, which ranks your own
+   Field Editor library. The rules are in mf/browse.js. */
+const BUI = { sub: "servers", size: "", mut: "", open: false, note: "", early: {} };
+const firstTime = () => { let skip = false; try { skip = !!localStorage.getItem("ab-fm-skip"); } catch (e) {} return META.matches === 0 && !skip; };
+const votes = () => { try { return JSON.parse(localStorage.getItem("ab-votes") || "{}") || {}; } catch (e) { return {}; } };
+const edLib = () => { try { return JSON.parse(localStorage.getItem("ab-maps") || "{}") || {}; } catch (e) { return {}; } };
+const mutTag = (k) => `<span class="wt gold" title="${esc(MUTATORS[k].desc)}">${MUTATORS[k].name}</span>`;
+function buildBrowse() { const host = $("m-browse"); if (!host || UI.mode !== "browse") return; const now = Date.now(), wk = weekend(now);
+  const seg = `<div class="m-seg"><button data-bsub="servers" class="${BUI.sub === "servers" ? "on" : ""}">Server Browser</button><button data-bsub="maps" class="${BUI.sub === "maps" ? "on" : ""}">Community Maps</button></div>`;
+  let body = "";
+  if (BUI.sub === "servers") { const all = servers(now), list = filterServers(all, BUI);
+    body = `<div class="br-filt"><div class="m-seg">${[["", "All"], ["s", "1v1"], ["m", "2v2"], ["l", "3v3"]].map(([k, t]) => `<button data-bsize="${k}" class="${BUI.size === k ? "on" : ""}">${t}</button>`).join("")}</div>
+      <select id="br-mut"><option value="">Any mutator</option>${Object.entries(MUTATORS).map(([k, m]) => `<option value="${k}" ${BUI.mut === k ? "selected" : ""}>${m.name}</option>`).join("")}</select>
+      <label class="br-chk"><input type="checkbox" id="br-open" ${BUI.open ? "checked" : ""}> Room to join</label><button class="m-mini" data-br="host">Host a public game</button></div>
+      <div class="br-list">${list.map((s) => { const full = s.players >= s.max; return `<div class="br-row ${full ? "full" : ""}"><span class="br-n"><b>${esc(s.name)}</b><small>${esc(s.host)} · ${FACTIONS[s.side].name} short a pilot</small></span><span>${s.field}<small>${SIZES[s.size][0]}</small></span><span class="br-t">${s.muts.map(mutTag).join("") || "<small>Standard</small>"}</span><span class="br-p">${s.players}/${s.max}${s.locked ? " 🔒" : ""}<small>${s.ping} ms</small></span><button class="m-mini" data-join="${s.id}" ${full ? "disabled" : ""}>${full ? "Full" : "Join"}</button></div>`; }).join("") || `<p class="m-sub">Nothing matches those filters.</p>`}</div>
+      <p class="m-sub">${all.length} public games (made up: the browser has no server, so this list is a stand-in that changes every ten minutes). On Roblox, Join teleports you into that server.</p>`; }
+  else { const V = votes(), maps = community(edLib(), V);
+    body = `<div class="br-week"><b>Map of the Week</b><span>Highlands ${wk.seed.split("-")[1]}, picked for everyone this week.</span><button class="m-mini" data-play="${wk.seed}">Play it</button></div>
+      <div class="br-list">${maps.map((m, i) => `<div class="br-row"><span class="br-rank">${m.ok ? i + 1 : "·"}</span><span class="br-n"><b>${esc(m.name)}</b><small>${m.sectors} sector${m.sectors === 1 ? "" : "s"} · ${m.pts} objective${m.pts === 1 ? "" : "s"} · ${m.ok ? "published" : "needs objectives in order before it can be published"}</small></span><span class="br-p">${m.plays} plays<small>▲ ${m.up}</small></span><button class="m-mini ${m.voted ? "on" : ""}" data-vote="${m.id}" ${m.ok ? "" : "disabled"}>${m.voted ? "Upvoted" : "Upvote"}</button><button class="m-mini" data-play="${m.key}" ${m.ok ? "" : "disabled"}>Play</button></div>`).join("") || `<p class="m-sub">Your Field Editor library is empty. Build a field and it shows up here.</p>`}</div>
+      <div class="m-lobrow"><button class="m-mini" data-br="editor">Open the Field Editor</button></div>
+      <p class="m-sub">These are the fields in your own library, ranked as the Roblox board would rank them (upvotes, then plays). The plays and votes are made up for now. On Roblox only fields that pass the editor's walk test can be published.</p>`; }
+  host.innerHTML = `<div class="m-cardhead"><span class="m-lab">Browse</span><span class="m-sub">Weekend Op: ${wk.name}${wk.on ? " · on now" : " · from Friday 18:00 UTC"}</span></div>${seg}${body}${BUI.note ? `<p class="m-sub wf-note">${BUI.note}</p>` : ""}`; }
+$("m-browse").addEventListener("click", (e) => { const t = e.target.closest("button"); if (!t || t.disabled) return; const d = t.dataset; BUI.note = "";
+  if (d.bsub) BUI.sub = d.bsub; else if (d.bsize !== undefined) BUI.size = d.bsize;
+  else if (d.join) BUI.note = "Joining a public game needs a Roblox server. In the browser, ask the host for their room code and join it from Lobby.";
+  else if (d.br === "host") { setMode("lobby"); snd("ui_tab"); return; } else if (d.br === "editor") { goTab("editor"); return; }
+  else if (d.vote) { const V = votes(); if (V[d.vote]) delete V[d.vote]; else V[d.vote] = 1; try { localStorage.setItem("ab-votes", JSON.stringify(V)); } catch (e) {} }
+  else if (d.play) { pickMap(d.play); return; }
+  snd("ui_tab"); buildBrowse(); });
+$("m-browse").addEventListener("change", (e) => { if (e.target.id === "br-mut") BUI.mut = e.target.value; else if (e.target.id === "br-open") BUI.open = e.target.checked; buildBrowse(); });
+// the weekend card in Solo, and the first-match card above everything for a new pilot
+function buildExtras() { const wk = weekend(), w = $("m-weekend"), f = $("m-first"); if (w) w.innerHTML = `<div class="m-cardhead"><span class="m-lab">Weekend Op${wk.on ? " · on now" : " · Friday 18:00 UTC"}</span></div><p class="br-wk"><b>${wk.name}</b> ${esc(wk.desc)}</p><p class="m-sub">Weekend playlists are tags for now; their rules come later through Tuning.</p>`;
+  if (f) { const on = firstTime() && UI.mode === "solo"; f.hidden = !on; if (on) f.innerHTML = `<div class="m-cardhead"><span class="m-lab">Your first drop</span></div><p class="br-wk">One guided solo match: you attack, your squads go with you, and tips come as you need them. Galactic War and Browse open after it.</p><div class="m-lobrow"><button class="m-mini" data-fm="skip">Skip the guide</button></div>`; } }
+$("m-first").addEventListener("click", (e) => { if (e.target.closest("[data-fm]")) { try { localStorage.setItem("ab-fm-skip", "1"); } catch (er) {} buildExtras(); setMode(UI.mode); } });
+function gateHtml(m) { return `<div class="m-cardhead"><span class="m-lab">${m === "war" ? "Galactic War" : "Browse"}</span></div><p class="br-wk">This opens after your first match, so the first thing you do is play.</p><div class="m-lobrow"><button class="m-mini on" data-gate="play">Back to Solo</button><button class="m-mini" data-gate="${m}">Open it now</button></div>`; }
+$("m-gate").addEventListener("click", (e) => { const b = e.target.closest("[data-gate]"); if (!b) return; if (b.dataset.gate === "play") setMode("solo"); else { BUI.early[b.dataset.gate] = true; setMode(b.dataset.gate); } });
 function setMode(m) { UI.mode = m; uiSave(); for (const b of $("m-mode").querySelectorAll("button")) b.classList.toggle("on", b.dataset.mode === m); $("m-lobby").hidden = m !== "lobby";
-  const war = m === "war", col = $("m-war").closest(".m-col"); $("m-war").hidden = !war; $("m-modes").hidden = war; $("m-fieldcard").hidden = war; col.classList.toggle("war", war); if (war) { col.dataset.occ = ""; if (!WUI.recap) WUI.recap = recap(); buildWar(); } else delete col.dataset.occ; cta(); setTimeout(bayFrame, 60); }
+  const gate = AFTER_FIRST.includes(m) && firstTime() && !BUI.early[m], war = m === "war" && !gate, br = m === "browse" && !gate, wide = war || br, col = $("m-war").closest(".m-col");
+  $("m-gate").hidden = !gate; if (gate) $("m-gate").innerHTML = gateHtml(m); $("m-war").hidden = !war; $("m-browse").hidden = !br; $("m-weekend").hidden = m !== "solo";
+  $("m-modes").hidden = m === "war" || m === "browse"; $("m-fieldcard").hidden = m === "war" || m === "browse"; col.classList.toggle("war", wide); buildExtras();
+  if (wide) col.dataset.occ = ""; else delete col.dataset.occ; if (war) { if (!WUI.recap) WUI.recap = recap(); buildWar(); } if (br) buildBrowse(); cta(); setTimeout(bayFrame, 60); }
 $("m-mode").addEventListener("click", (e) => { const b = e.target.closest("button[data-mode]"); if (b && b.dataset.mode !== UI.mode) { setMode(b.dataset.mode); snd("ui_tab"); } }); setMode(UI.mode);
 /* the four preset kinds come in three sizes, numbered 101, 202 and 303; a size pill on a custom field keeps its kind and number */
 { const cur = MAPKEY.split("-"), tail = cur[2] || "sa", NUM = { s: "101", m: "202", l: "303" }, PS = cur[3] ? "-" + cur[3] : "", preset = ["city", "ship", "colony", "highlands"].includes(cur[0]) && cur[1] === NUM[tail[0]];
