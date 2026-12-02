@@ -16,6 +16,8 @@ import { EMBER } from "./ember.js";
 import { CAMP, TYPES as CTYPES, CARDS as CCARDS, newCampaign, cost as campCost, fleetCap, buyFleet, fortify, buyCard, resupply, setCard, reach as fleetReach, canMove, moveFleet, endTurn as campEndTurn, startDefence, autoDefend, resolve as campResolve, pendingFor, battleSetup, standing, endCampaign, other as otherFac } from "./campaign.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { v4, V4, setV4, onV4, patchTable } from "./tuning.js";
+import { META, CATS, TEST_ROBUX, initMeta, loadMeta, itemById, itemsIn, owns, canBuy, buy, resetTestRobux, ownedPaints, matchReward } from "./meta.js";
+initMeta({ get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) });
 
 const toU = (v) => V3(v.x * U, v.y * U, v.z * U);
 /* SOUND HOOKS (keep these when editing this file): the Punch package in punch/punch.js makes every sound. Each snd(...) call below is one hook.
@@ -1015,8 +1017,8 @@ function masteryRow(id) { const L = levelOf(id), nx = xpNext(id), T = TECH[id], 
   if (T) for (const br of ["a", "b"]) { const n = t[br] || 0, worn = MAST.pick[id] === br && n > 0, cost = [1, 1, 2][n]; h += `<br><span class="tech"><button data-wear="${id}:${br}" class="${worn ? "on" : ""}" ${n ? "" : "disabled"}>${worn ? "Worn" : "Wear"}</button> <strong>${T[br].name}</strong> ${T[br].tiers.map((x, i) => `<i class="${i < n ? "got" : ""}">${i + 1}. ${x}</i>`).join(" ")} ${n < 3 ? `<button data-tier="${id}:${br}" ${tp >= cost ? "" : "disabled"}>Open tier ${n + 1} (${cost})</button>` : ""}</span>`; }
   return h; }
 /* One file holds everything this browser knows about you: loadout, battlegroups, assets, mastery and tech, and settings. */
-function exportSave() { const data = { app: "afterburn", v: 1, when: new Date().toISOString(), load: LOAD, mastery: MAST, cfg: CFG, campaign: CAMP.s }, a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" })); a.download = "afterburn-save.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
-function importSave(file, note) { const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if (d.app !== "afterburn" || !d.load) throw new Error("not a save"); localStorage.setItem("mf-fps-load", JSON.stringify(d.load)); if (d.mastery) localStorage.setItem("ab-mastery", JSON.stringify(d.mastery)); if (d.cfg) localStorage.setItem("mf-fps-cfg3", JSON.stringify(d.cfg)); if (d.campaign) localStorage.setItem("ab-campaign", JSON.stringify(d.campaign)); note.textContent = "Loaded. The page will start again with it."; setTimeout(() => location.reload(), 900); } catch (e) { note.textContent = "That file is not an Afterburn save."; } }; r.readAsText(file); }
+function exportSave() { const data = { app: "afterburn", v: 1, when: new Date().toISOString(), load: LOAD, mastery: MAST, cfg: CFG, campaign: CAMP.s, meta: META }, a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" })); a.download = "afterburn-save.json"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+function importSave(file, note) { const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if (d.app !== "afterburn" || !d.load) throw new Error("not a save"); localStorage.setItem("mf-fps-load", JSON.stringify(d.load)); if (d.mastery) localStorage.setItem("ab-mastery", JSON.stringify(d.mastery)); if (d.cfg) localStorage.setItem("mf-fps-cfg3", JSON.stringify(d.cfg)); if (d.campaign) localStorage.setItem("ab-campaign", JSON.stringify(d.campaign)); if (d.meta) localStorage.setItem("ab-meta", JSON.stringify(d.meta)); note.textContent = "Loaded. The page will start again with it."; setTimeout(() => location.reload(), 900); } catch (e) { note.textContent = "That file is not an Afterburn save."; } }; r.readAsText(file); }
 function buildCampaign() { const host = $("camp"); if (!host) return; const s = CAMP.s;
   if (!s) { host.innerHTML = `<h2>Galactic Conquest</h2><p class="note">Nine systems lie between Aegis Prime and Haven Outpost. You play one side and the machine plays the other. Each turn you collect War Credits, spend them on fleets, garrisons and Bonus Cards, and move one Strike Fleet one jump. A fleet that arrives over an enemy system starts an operation on the ground, and you fight it. The systems you hold help you in every battle, and how a battle ends carries into the next. Take their capital, hold three quarters of the map for two turns, or leave them with no fleet and no means to build one.</p><div class="row"><button data-camp="new" class="on">Begin as the ${FACTIONS[LOAD.side].name}</button></div><p class="note">You go to war as the faction chosen on the Faction tab. The Directorate earns a tenth more and pays less for fleets and garrisons. The Coalition pays less for Bonus Cards, and its fleets may jump twice when the first jump is through its own space.</p>`; return; }
   const me = s.fac, col = (o) => (o === me ? "#8fe0f0" : o ? "#ff7a5a" : "#8a8272"), N = Object.values(s.nodes), sel = s.nodes[s.sel] || null, pend = s.pending, lanes = [], mine = s.fleets.filter((q) => q.f === me), fs = mine.find((q) => q.id === s.fsel), can = fs && !s.moved ? fleetReach(fs) : []; for (const n of N) for (const a of n.adj) if (a > n.id) lanes.push([n, s.nodes[a]]);
@@ -1168,12 +1170,12 @@ let LDELT = 0;
 const UI = (() => { let d = {}; try { d = JSON.parse(localStorage.getItem("ab-ui") || "{}") || {}; } catch (e) {} return { tab: "play", mode: d.mode === "lobby" ? "lobby" : "solo", lsub: d.lsub === "titan" ? "titan" : "pilot" }; })();
 const uiSave = () => { try { localStorage.setItem("ab-ui", JSON.stringify({ mode: UI.mode, lsub: UI.lsub })); } catch (e) {} };
 const FACCOL = { machine: "#38BDF8", militia: "#F97316" }, otherSide = (f) => (f === "machine" ? "militia" : "machine");
-function goTab(tab, sub) { if (tab !== "loadouts") { loClose(); LPOP = ""; } if (sub) { UI.lsub = sub; uiSave(); } const bay = tab === "loadouts" ? UI.lsub : null;
+function goTab(tab, sub) { if (tab !== "loadouts") { loClose(); LPOP = ""; } if (sub) { UI.lsub = sub; uiSave(); } if (tab !== "armory" && UI.tab === "armory") { armRestore(); ARM.confirm = false; } const bay = tab === "loadouts" ? UI.lsub : tab === "armory" ? armBay() : null;
   if (!!bay !== GARAGE.on) { const f = $("m-fade"); f.style.transition = "none"; f.style.opacity = 1; requestAnimationFrame(() => requestAnimationFrame(() => { f.style.transition = "opacity .5s"; f.style.opacity = 0; })); }
   GARAGE.setTab(bay); if (tab !== UI.tab || sub) snd("ui_click"); UI.tab = tab; $("m-main").className = "tab-" + tab + (tab === "loadouts" ? " lsub-" + UI.lsub : "");
   $("start").classList.toggle("on-play", tab === "play"); document.body.classList.toggle("menu-noplay", tab !== "play");
   for (const q of document.querySelectorAll("#m-nav button[data-tab], #m-moremenu button[data-tab]")) q.classList.toggle("on", q.dataset.tab === tab);
-  $("m-morebtn").classList.toggle("on", ["editor", "campaign", "controls"].includes(tab)); morePop(false); if (tab === "loadouts" || tab === "group") buildSetup(); setTimeout(bayFrame, 60); }
+  $("m-morebtn").classList.toggle("on", ["editor", "campaign", "controls"].includes(tab)); morePop(false); if (tab === "loadouts" || tab === "group") buildSetup(); if (tab === "armory") buildArmory(); setTimeout(bayFrame, 60); }
 const morePop = (on) => { const m = $("m-moremenu"); if (m) m.classList.toggle("open", !!on); };
 function facPill() { const b = $("m-fac"), f = FACTIONS[LOAD.side]; if (!b || !f) return; b.textContent = f.name; b.style.setProperty("--fac", FACCOL[LOAD.side] || "#F97316"); b.title = "You play the " + f.name + ". Click to play the " + FACTIONS[otherSide(LOAD.side)].name + "."; }
 const pill = (k, lab, val, warn) => `<button class="m-pill ${warn ? "warn" : ""}" data-jump="${k}" title="Change it"><i>${lab}</i><b>${val}</b></button>`;
@@ -1247,7 +1249,7 @@ function slotCard(sl) { const S = SLOTS[sl], k = slotGet(sl), r = S.role && S.ro
 function drawerHtml() { const S = SLOTS[LSLOT]; if (!S) return ""; const eq = PREV && PREV.sl === LSLOT ? PREV.orig : slotGet(LSLOT);
   let h = `<div class="lo-dh"><b>${S.lab}</b><span>${S.items().length} to choose from</span><button data-lpin class="lo-pin ${LPIN ? "on" : ""}" title="Keep the drawer open after equipping">Pin</button><button data-lclose class="lo-x" title="Close (Esc)">✕</button></div><div class="lo-items">`;
   h += S.items().map((k) => { const r = S.role && S.role(k), cd = S.cd && S.cd(k); return `<button class="lo-item ${k === eq ? "on" : ""}" ${equipAttr(LSLOT, k)} data-prev="${LSLOT}:${k}"><span class="lo-ico">${imgOf(LSLOT, k)}</span><span class="lo-txt"><b>${S.name(k)}</b>${r ? miniRole(r) : `<em>${S.tag && S.tag(k) || S.line(k)}</em>`}</span>${cd ? `<span class="lo-cd num">${cd}s</span>` : ""}</button>`; }).join("") + "</div>";
-  if (LSLOT === "ch") h += `<div class="lo-paint"><span class="m-lab">Paint</span>${PAINTS.map((c) => `<button data-paint="${c}" class="sw ${LOAD.paint === c ? "on" : ""}" style="background:${c}" title="Paint"></button>`).join("")}</div>`;
+  if (LSLOT === "ch") h += `<div class="lo-paint"><span class="m-lab">Paint</span>${[...PAINTS.map((c) => ({ color: c, name: "Paint" })), ...ownedPaints()].map((p) => `<button data-paint="${p.color}" class="sw ${LOAD.paint === p.color ? "on" : ""}" style="background:${p.color}" title="${esc(p.name)}"></button>`).join("")}<button class="lo-armlink" data-armory>More in the Armory</button></div>`;
   return h; }
 const pCode = () => JSON.stringify(pNow(), null, 1);
 function readPilot(t) { let j; try { j = JSON.parse(t); } catch (e) { return null; } if (!j || !PW[j.weapon] || PW[j.weapon].side) return null; return { weapon: j.weapon, sidearm: PW[j.sidearm] && PW[j.sidearm].side ? j.sidearm : sideK(), ord: ORD[j.ord] ? j.ord : LOAD.ord, kit: KITS[j.kit] ? j.kit : LOAD.kit, anti: ANTI[j.anti] ? j.anti : LOAD.anti }; }
@@ -1375,10 +1377,66 @@ $("m-mode").addEventListener("click", (e) => { const b = e.target.closest("butto
   { const row = $("m-planet"), now = PLANETS[cur[3]] ? cur[3] : "temperate"; for (const [k, pl] of Object.entries(PLANETS)) { const b = document.createElement("button"); b.textContent = pl.name; b.classList.toggle("on", k === now); b.onclick = () => { if (k === now) return; pickMap(cur[0] + "-" + cur[1] + "-" + tail + (k === "temperate" ? "" : "-" + k)); }; row.appendChild(b); } }
   $("m-custom").onclick = () => { const f = $("m-field"); f.hidden = !f.hidden; snd("ui_click", { pitch: 1.1 }); }; } addEventListener("keydown", (e) => { if (e.code === "KeyU" && started && B.over && !B.mp && !campDone && !pendingFor(MAPKEY)) { const p = MAPKEY.split("-"); p[2] = p[2][0] + (p[2][1] === "a" ? "d" : "a"); pickMap(p.join("-")); } }); $("m-settings").onclick = openSettings;
 $("s-export").onclick = () => { saveLoad(); saveMast(); exportSave(); $("s-savenote").textContent = "Saved as afterburn-save.json."; }; $("s-import").onclick = () => $("s-file").click(); $("s-file").onchange = (e) => { if (e.target.files[0]) importSave(e.target.files[0], $("s-savenote")); };
+/* ---------- ARMORY: the store (Prototype 108) ----------
+   The vault's Store and Armory draft (from the Gemini shop spec), with Hayden's calls of 2026-12-02: a fourth top tab,
+   Scrap buys looks only, no Armory Expansion. A 44px sub-nav (Featured, Warbond, Titans, Pilots, Squads, Passes) with the
+   Scrap and R$ pills, a 520px catalog column on the left, the hangar open on the right wearing what you hover, and a 300px
+   inspector bottom right. Paid items carry a "Cosmetic only" tag and need a second click to confirm. R$ here is a test
+   wallet: nothing is charged. The rules (prices, wallet, rewards) live in mf/meta.js with no screen code. */
+const ARM = { cat: "featured", sel: null, confirm: false, note: "", base: null, hov: null };
+const CURN = { scrap: "Scrap", robux: "R$" };
+const fmtP = (it) => (it.cur === "scrap" ? `${it.price.toLocaleString()} Scrap` : `${it.price} R$`) + (it.per ? " " + it.per : "");
+const KINDN = { paint: "Paint", decal: "Decals", vfx: "Titanfall effect", voice: "Voice pack", visor: "Visor", trail: "Jump trail", skin: "Weapon skin", livery: "Squad livery", banner: "Banner", pass: "Pass", boost: "Boost" };
+const armBay = () => (ARM.cat === "pilots" ? "pilot" : "titan");
+// paints preview on your own Titan and pilot: hovering puts it on, leaving takes it off unless it's the one picked
+function armWear(id) { const it = itemById(id); if (ARM.base === null) ARM.base = LOAD.paint; const want = it && it.kind === "paint" ? it.color : ARM.base; if (LOAD.paint !== want) { LOAD.paint = want; GARAGE.refresh(); } }
+function armRestore() { if (ARM.base !== null && LOAD.paint !== ARM.base) { LOAD.paint = ARM.base; GARAGE.refresh(); } ARM.base = null; ARM.hov = null; }
+const armCard = (it, big) => { const own = owns(it.id) && !it.consumable, paid = it.cur === "robux";
+  return `<button class="ar-item ${big ? "hero" : ""} ${ARM.sel === it.id ? "on" : ""} ${own ? "own" : ""}" data-item="${it.id}">
+    <span class="ar-sw ${it.kind}" ${it.color ? `style="--sw:${it.color}"` : `data-k="${KINDN[it.kind] || ""}"`}></span>
+    <b>${esc(it.name)}</b><i>${KINDN[it.kind] || ""}</i>
+    <span class="ar-price ${it.cur}">${own ? "Owned" : fmtP(it)}</span>${paid ? `<em class="ar-tag">Cosmetic only</em>` : ""}</button>`; };
+function armInspector() { const it = itemById(ARM.sel); if (!it) return `<div class="ar-insp ar-empty" data-occ><span class="m-lab">Armory</span><p class="m-sub">Hover an item to see it on your loadout. Click one to look closer.</p></div>`;
+  const own = owns(it.id) && !it.consumable, c = canBuy(it.id), paid = it.cur === "robux", live = it.kind === "paint";
+  const wearing = live && ARM.base === it.color;
+  let act = "";
+  if (own) act = live ? `<button class="ar-btn ${wearing ? "" : "ar-go"}" data-equip="${it.id}" ${wearing ? "disabled" : ""}>${wearing ? "Equipped" : "Equip"}</button>` : `<p class="m-sub">Yours. It goes on when its model or sound is ready.</p>`;
+  else if (ARM.confirm) act = `<div class="ar-confirm"><b>${esc(it.name)} · ${fmtP(it)}</b><span>${paid ? "Cosmetic only · Permanent unlock" + (it.consumable ? " · Used once" : "") : "Permanent unlock"}</span>${paid ? `<span class="ar-test">Test purchase: R$ comes from the test wallet, nothing is charged.</span>` : ""}
+      <div class="ar-row"><button class="ar-btn ar-go" data-buy="${it.id}">Confirm</button><button class="ar-btn" data-cancel>Cancel</button></div></div>`;
+  else act = `<button class="ar-btn ar-go" data-ask="${it.id}" ${c.ok ? "" : "disabled"}>Unlock · ${fmtP(it)}</button>${c.ok ? "" : `<p class="m-sub warn">${esc(c.why)}</p>`}`;
+  return `<div class="ar-insp" data-occ><div class="ar-ihead"><span class="m-lab">${KINDN[it.kind] || ""}</span>${paid ? `<em class="ar-tag">Cosmetic only</em>` : `<em class="ar-tag free">Earned</em>`}</div>
+    <h3>${esc(it.name)}</h3><p class="m-sub">${esc(it.holds)}</p>
+    ${live ? `<p class="ar-fair">Shows on your Titan and pilot trim. Team outlines never change.</p>` : it.kind === "voice" || it.kind === "vfx" ? `<button class="ar-btn" disabled title="Not recorded yet">▶ Test ${it.kind === "voice" ? "voice" : "VFX"}</button><p class="m-sub">The voice lines and effects aren't made yet, so there's nothing to play.</p>` : it.kind === "pass" || it.kind === "boost" ? "" : `<p class="m-sub">No preview yet: this look arrives with its model.</p>`}
+    ${act}${ARM.note ? `<p class="ar-note">${esc(ARM.note)}</p>` : ""}</div>`; }
+function armHtml() { const items = itemsIn(ARM.cat);
+  let list = "";
+  if (ARM.cat === "warbond") list = `<div class="ar-soon"><b>Operations Warbond</b><p class="m-sub">A free track for everyone and a paid track of matching looks, ten tiers a page, with three Daily Orders a day. It arrives in the next build. Warbonds never run out once they're out.</p></div>`;
+  else if (ARM.cat === "featured") list = armCard(items[0], true) + `<div class="ar-grid two">${items.slice(1).map((x) => armCard(x)).join("")}</div>`;
+  else list = `<div class="ar-grid">${items.map((x) => armCard(x)).join("")}</div>`;
+  const lastBuy = META.log[0];
+  return `<section data-pane="armory"><nav class="ar-nav" data-occ>${CATS.map((c) => `<button data-cat="${c.id}" class="${ARM.cat === c.id ? "on" : ""}">${c.name}</button>`).join("")}
+      <span class="ar-wallet"><span class="ar-cur scrap" title="Scrap: earned in matches">${META.scrap.toLocaleString()} <i>Scrap</i></span><span class="ar-cur robux" title="Test R$: nothing is charged">${META.robux.toLocaleString()} <i>R$ test</i></span><button class="ar-reset" data-reset title="Put the test wallet back to ${TEST_ROBUX} R$">↺</button></span></nav>
+    <div class="ar-col" data-occ>${list}<p class="ar-fairline">Everything you can play with is open to everyone. The Armory only sells looks, sounds and conveniences. ${lastBuy ? `Last: ${esc((itemById(lastBuy.id) || {}).name || lastBuy.id)}${lastBuy.test ? " (test)" : ""}.` : ""}</p></div>
+    ${armInspector()}</section>`; }
+function buildArmory() { const el = $("armory"); if (!el) return; el.innerHTML = armHtml(); if (UI.tab === "armory") setTimeout(bayFrame, 30); }
+function armClick(e) { const b = e.target.closest("button"); if (!b || b.disabled) return; const d = b.dataset;
+  if (d.cat) { if (ARM.cat !== d.cat) { ARM.cat = d.cat; ARM.sel = null; ARM.confirm = false; ARM.note = ""; armRestore(); GARAGE.setTab(armBay()); snd("ui_tab"); } }
+  else if (d.item) { ARM.sel = d.item; ARM.confirm = false; ARM.note = ""; armWear(d.item); snd("ui_click"); }
+  else if (d.ask) { ARM.confirm = true; snd("ui_click"); }
+  else if ("cancel" in d) { ARM.confirm = false; snd("ui_click"); }
+  else if (d.buy) { const r = buy(d.buy); ARM.confirm = false; if (r.ok) { ARM.note = r.item.cur === "robux" ? "Unlocked (test purchase)." : "Unlocked."; snd("ui_equip"); } else { ARM.note = r.why; snd("ui_deny"); } }
+  else if (d.equip) { const it = itemById(d.equip); if (it && it.color) { ARM.base = it.color; LOAD.paint = it.color; saveLoad(); GARAGE.refresh(); GARAGE.pulse("ch"); readyBar(); ARM.note = "Equipped. Change it any time in Loadouts."; snd("ui_equip"); } }
+  else if ("reset" in d) { resetTestRobux(); ARM.note = "Test wallet back to " + TEST_ROBUX + " R$."; snd("ui_click"); }
+  buildArmory(); }
+$("armory").addEventListener("click", armClick);
+$("setup").addEventListener("click", (e) => { const b = e.target.closest("[data-armory]"); if (b) { e.stopPropagation(); ARM.cat = "titans"; goTab("armory"); } }, true);
+$("armory").addEventListener("mouseover", (e) => { const b = e.target.closest("[data-item]"); if (b && ARM.hov !== b.dataset.item) { ARM.hov = b.dataset.item; armWear(b.dataset.item); } });
+$("armory").addEventListener("mouseleave", () => { ARM.hov = null; armWear(ARM.sel); });
 function escStep() { if (setOpen) return false; if (panelOpen) { togglePanel(); return true; }
   if ($("m-moremenu").classList.contains("open")) { morePop(false); return true; }
   if (typeof DPOP !== "undefined" && DPOP) { DPOP = ""; DELARM = -1; buildSetup(); return true; }
   if (LPOP) { LPOP = ""; buildSetup(); return true; } if (LSLOT) { loClose(); buildSetup(); bayFrame(); return true; }
+  if (UI.tab === "armory" && ARM.confirm) { ARM.confirm = false; buildArmory(); return true; } if (UI.tab === "armory" && ARM.sel) { ARM.sel = null; ARM.note = ""; armWear(null); buildArmory(); return true; }
   if (UI.tab !== "play") { goTab("play"); return true; } return false; }
 addEventListener("keydown", (e) => { if (e.code !== "Escape" || e.repeat || started) return; if (escStep()) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 addEventListener("keydown", (e) => { if (e.code !== "Escape" || e.repeat) return; if (setOpen) { if (performance.now() - setAt > 300) closeSettings(false); } else if (!document.pointerLockElement && (!started || noLock) && !MAP.on) openSettings(); });   // closing with Escape leaves the mouse free: click the field to take it back
@@ -1526,7 +1584,8 @@ const OOB = { t: -1, shell: 0, el: $("oob"), wall: new THREE.Mesh(new THREE.Plan
 OOB.wall.scale.set(320 * U, 12 * U, 1); OOB.line.scale.set(320 * U, .25 * U, .5 * U); OOB.grey.rotation.x = -Math.PI / 2; for (const m of [OOB.wall, OOB.line, OOB.grey]) { m.visible = false; m.renderOrder = 5; scene.add(m); }
 function oob(dt) { const bd = started ? bounds() : null, atk = OP.atk === "you", lim = bd ? (atk ? bd.atk : bd.def) : null, out = bd && lim !== null ? (atk ? 1 : -1) * bd.dir : 0, retreat = !!(bd && bd.retreat); OOB.lim = lim === null ? null : { z: lim, out };   // out: the way along z that is forbidden
   // a sector changing hands is told to everybody
-  if (started && B.over && OOB.over !== B.over) { OOB.over = B.over; const e = $("secban"), win = B.over === "you"; e.className = (win ? "won" : "lost") + " end"; e.innerHTML = win ? `<b>Victory</b><span>${OP.atk === "you" ? "Every sector is yours. The operation is won." : "They are spent and the line held. The operation is won."} Press T to fight it again${B.mp ? "" : ", or U to swap sides"}.</span>` : `<b>Defeat</b><span>${OP.atk === "you" ? "The attack is spent. The operation is lost." : "Every sector has fallen. The operation is lost."} Press T to fight it again${B.mp ? "" : ", or U to swap sides"}.</span>`; e.style.display = "block"; clearTimeout(OOB.ban); snd(win ? "ui_banner_good" : "ui_banner_bad"); } if (!B.over && OOB.over) { OOB.over = null; $("secban").style.display = "none"; }
+  if (started && B.over && OOB.over !== B.over) { OOB.over = B.over; const e = $("secban"), win = B.over === "you"; e.className = (win ? "won" : "lost") + " end"; e.innerHTML = win ? `<b>Victory</b><span>${OP.atk === "you" ? "Every sector is yours. The operation is won." : "They are spent and the line held. The operation is won."} Press T to fight it again${B.mp ? "" : ", or U to swap sides"}.</span>` : `<b>Defeat</b><span>${OP.atk === "you" ? "The attack is spent. The operation is lost." : "Every sector has fallen. The operation is lost."} Press T to fight it again${B.mp ? "" : ", or U to swap sides"}.</span>`; e.style.display = "block"; clearTimeout(OOB.ban); snd(win ? "ui_banner_good" : "ui_banner_bad");
+    { const atk = OP.atk === "you", secs = Math.max(0, atk ? OP.sector + (win ? 1 : 0) : (win ? OP.sector + 1 : OP.sector)), r = matchReward({ win, sectors: secs }); e.querySelector("span").insertAdjacentHTML("beforeend", `<em class="scrapline">+${r.total} Scrap · ${r.parts.map((p) => p.what + " " + p.n).join(" · ")}</em>`); } } if (!B.over && OOB.over) { OOB.over = null; $("secban").style.display = "none"; }
   if (started && OP.phase !== OOB.phase) { if (OP.phase === "retreat") { const n = OP.sector + 1, e = $("secban"); e.className = atk ? "won" : "lost"; e.innerHTML = atk ? `<b>Sector secured</b><span>Sector ${n} is yours. Run them down, then push on to sector ${n + 1}.</span>` : `<b>Sector lost</b><span>Fall back to sector ${n + 1}. In 8 seconds their guns range on anyone left behind.</span>`; e.style.display = "block"; clearTimeout(OOB.ban); OOB.ban = setTimeout(() => { e.style.display = "none"; }, 6000); snd(atk ? "ui_banner_good" : "ui_banner_bad"); } OOB.phase = OP.phase; }
   const show = lim !== null; OOB.wall.visible = show && !MAP.on; OOB.line.visible = show; OOB.grey.visible = show && MAP.on; if (show) { OOB.wall.position.set(0, 6 * U, lim * U); OOB.line.position.set(0, (MAP.on ? 13.3 : .3) * U, lim * U); OOB.line.scale.set(320 * U, .25 * U, (MAP.on ? 1.6 : .5) * U); OOB.grey.scale.set(320 * U, 400 * U, 1); OOB.grey.position.set(0, 13 * U, (lim + out * 200) * U); }
   const isOut = show && P.dead <= 0 && !P.seq && (P.pos.z - lim) * out > 0, falling = retreat && !atk; if (!isOut) { OOB.on = false; OOB.el.style.display = "none"; return; }
