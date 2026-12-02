@@ -472,7 +472,10 @@
     menu: { file: "ab_mus_main_theme", loop: 1, gain: .9 }, hangar: { file: "ab_mus_hangar", loop: 1, gain: .8 }, starmap: { file: "ab_mus_star_map", loop: 1, gain: .8 },
     advance: { file: "ab_mus_battle_advance", loop: 1, gain: .75 }, contact: { file: "ab_mus_battle_contact", loop: 1, gain: .85 }, final: { file: "ab_mus_final_sector", loop: 1, gain: .9 },
     drop: { file: "ab_mus_drop_in", gain: .9 }, titanfall: { file: "ab_mus_titanfall", gain: .9 }, taken: { file: "ab_mus_point_taken", gain: .8 }, lost: { file: "ab_mus_point_lost", gain: .8 },
-    sector: { file: "ab_mus_sector_falls", gain: .9 }, victory: { file: "ab_mus_victory", gain: 1 }, defeat: { file: "ab_mus_defeat", gain: 1 } };
+    sector: { file: "ab_mus_sector_falls", gain: .9 }, victory: { file: "ab_mus_victory", gain: 1 }, defeat: { file: "ab_mus_defeat", gain: 1 },
+    // P104 adaptive score (D minor, ~140 BPM): opening plays once at the drop, then field / contact / pressure / last stand loops; rise and fall bridge a change
+    opening: { file: "ab_mus_opening", gain: .95 }, field: { file: "ab_mus_field", loop: 1, gain: .8 }, pressure: { file: "ab_mus_pressure", loop: 1, gain: .9 },
+    laststand: { file: "ab_mus_last_stand", loop: 1, gain: .95 }, rise: { file: "ab_mus_rise", gain: .85 }, fall: { file: "ab_mus_fall", gain: .8 } };
   const MUSIC_FILES = Object.values(MUSIC).map((c) => c.file);   // all 13 cues are cut (P97); loops are crossfaded so they repeat without a seam
   let heat = 0, musBase = "punch/music/", musNow = null, musDip = 1;
   const mus = { cur: null, state: null, els: {} };
@@ -488,10 +491,11 @@
       if (mus.state === id) return; mus.state = id; const t = ctx ? ctx.currentTime : 0, next = id ? musEl(id) : null;
       if (mus.cur && mus.cur !== next) { const o = mus.cur; o.g.gain.cancelScheduledValues(t); o.g.gain.setTargetAtTime(0, t, fade / 3); setTimeout(() => { if (mus.cur !== o) o.a.pause(); }, fade * 1500); }
       mus.cur = next; if (next) { if (next.a.paused) { playEl(next.a); } next.g.gain.cancelScheduledValues(t); next.g.gain.setTargetAtTime(next.c.gain, t, fade / 3); } },
-    sting(id) { const e = musEl(id); if (!e) return false; e.a.currentTime = 0; e.g.gain.value = e.c.gain; playEl(e.a); const len = isFinite(e.a.duration) ? e.a.duration : 6; duckMusic(.35, Math.min(len, 8)); return true; },
+    sting(id, duck = true) { const e = musEl(id); if (!e) return false; e.a.currentTime = 0; e.g.gain.value = e.c.gain; playEl(e.a); const len = isFinite(e.a.duration) ? e.a.duration : 6; if (duck) duckMusic(.35, Math.min(len, 8)); return true; },
+    get pos() { return mus.cur ? mus.cur.a.currentTime : 0; }, ended(id) { const e = mus.els[id]; return !!e && e.a.ended; },
     cool(dt) { heat = Math.max(0, heat - heat * dt * .35 - dt * .4); } };
 
-  const PUNCH = { version: "0.11", MP3, setGuns, CLASSIC, FALLBACK, live, music, spaceAt, PC_RANGE, BAND, probe: null, spaceForce: null, get space() { return earSpace; }, ears: L, SET, BANK, DEFAULTS, SAMPLES, BUSES, CREDITS, start, play, loop, say, pump, edits, buffers, voicePack: "mil", VOICE,
+  const PUNCH = { version: "0.12", MP3, setGuns, CLASSIC, FALLBACK, live, music, spaceAt, PC_RANGE, BAND, probe: null, spaceForce: null, get space() { return earSpace; }, ears: L, SET, BANK, DEFAULTS, SAMPLES, BUSES, CREDITS, start, play, loop, say, pump, edits, buffers, voicePack: "mil", VOICE,
     cmd(id, o) { return say("vo_" + PUNCH.voicePack + "_" + id, o); }, titan(id, o) { return say("vo_ti_" + id, o); }, get voiceReady() { return voiceReady; },
     get ctx() { return ctx; }, get ready() { return ready; }, get voices() { return voices; }, get meter() { return meter; }, get reduction() { return comp ? comp.reduction : 0; },
     listener(x, y, z, fx, fy, fz) { L.x = x; L.y = y; L.z = z; const l = Math.hypot(fx, fy, fz) || 1; L.fx = fx / l; L.fy = fy / l; L.fz = fz / l; pump(); },
