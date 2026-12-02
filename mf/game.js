@@ -337,7 +337,7 @@ function placeTitan(t, dt) {
   t.kneel = approach(t.kneel, t.kneelTo, dt * 1.5); t.hatch = approach(t.hatch, t.hatchTo, dt * 2.4); t.recoil = Math.max(0, t.recoil - dt * 6); t.land = Math.max(0, t.land - dt * 1.1); if (t.punch > 0) t.punch -= dt; t.punchCd -= dt;
   const fwd = -t.vel.x * Math.sin(t.yaw) - t.vel.z * Math.cos(t.yaw), sp = Math.hypot(t.vel.x, t.vel.z);
   t.lagY = Math.max(0, (t.lagY || 0) - dt * (2 + t.lagY * 4)); t.rig.root.position.set(t.pos.x * U, (t.pos.y - t.lagY) * U, t.pos.z * U); t.rig.root.rotation.y = t.yaw; t.rig.root.visible = t !== P.titan || MAP.on;
-  t.rig.pose(dt, { speed: sp * (fwd < -.5 ? -1 : 1), kneel: Math.max(t.kneel, ease(t.land) * .7), hatch: t.hatch, aimYaw: t.aimYaw, aimPitch: t.aimPitch, recoil: t.recoil, punch: t.punch > 0 ? Math.sin(clamp(1 - t.punch / .45, 0, 1) * Math.PI) : 0, limp: t.doom > 0 || t.doomed, reload: t.reload > 0 ? clamp(1 - t.reload / 2.2, 0, 1) : -1 });
+  t.rig.pose(dt, { speed: sp * (fwd < -.5 ? -1 : 1), kneel: Math.max(t.kneel, ease(t.land) * .7), hatch: t.hatch, aimYaw: t.aimYaw, aimPitch: t.aimPitch, recoil: t.recoil, punch: t.punch > 0 ? Math.sin(clamp(1 - t.punch / .45, 0, 1) * Math.PI) : 0, limp: t.doom > 0 || t.doomed, reload: t.reload > 0 ? clamp(1 - t.reload / 2.2, 0, 1) : -1, rk: t.rk, ecd: t.vortexCd });
 }
 const muzzleOf = (t) => t.rig.muzzle.getWorldPosition(V3());
 function hurtTitan(t, n, raw = false, shMul = 1, from = null) { if (!t.alive || t.doom > 0) return; let dmg = raw ? n : n * TS; if (t.markT > 0) dmg *= 1.2; if (t.paintT > B.time) dmg *= V4.cards.paint;   /* v4: painted by an Anti-Armor Team */

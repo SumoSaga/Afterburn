@@ -1,0 +1,65 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Titan mount check</title>
+<style>html,body{margin:0;overflow:hidden;background:#000}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script src="../cb/genbuild.js"></script><script src="../cb/machines.js"></script><script src="../cb/soldiers.js"></script><script src="../cb/cbmechdata.js"></script><script src="../cb/cbmech.js"></script><script src="../cb/cbnature.js"></script><script src="../cb/cbweather.js"></script>
+</head><body>
+<script type="module">
+/* Titan arsenal mount check (2026-12-02): the game's own block Titans from makeRig, posed standing, with the new
+   arsenal blockout GLBs swapped onto the game's own hardpoint joints, drawn through the game's pixel pass.
+   Item GLBs are in studs (Blender, front -Y); they are hung at S metres per stud. Served by tools/titan_mount_check.mjs. */
+import { THREE, U, scene, cam, render, renderer, grad, sun, hemi } from "../mf/engine.js";
+/* review light: a clear midday, whatever planet the engine picked from local storage */
+sun.color.set("#fff1dc"); sun.intensity = 2.6; hemi.color.set("#cfd8e8"); hemi.groundColor.set("#5a4a3a"); hemi.intensity = 1.4;
+import { makeRig } from "../mf/titan.js";
+import { MECH_BLOCKS } from "../mf/mechblocks.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+const S = +(new URLSearchParams(location.search).get("s") || .45);
+const loader = new GLTFLoader(), cache = {};
+const load = (name) => cache[name] || (cache[name] = loader.loadAsync("/items/" + name + ".glb"));
+const toon = (src) => { const m = new THREE.MeshToonMaterial({ map: src.map || null, color: src.color, emissive: src.emissive, emissiveMap: src.emissiveMap || null, emissiveIntensity: src.emissiveIntensity, gradientMap: grad });
+  m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>\n  gl_FragColor.a = 0.5;"); }; m.customProgramCacheKey = () => "mfItem"; return m; };
+async function item(name) { const g = (await load(name)).scene.clone(true); g.traverse((o) => { if (o.isMesh) { o.material = toon(o.material); o.castShadow = true; } });
+  const w = new THREE.Group(); w.add(g); g.scale.setScalar(S); return w; }
+const node = (o, suffix) => { let f = null; o.traverse((x) => { if (!f && x.name.endsWith(suffix)) f = x; }); return f; };
+const clear = (j) => { for (const c of [...j.children]) c.removeFromParent(); };
+const R_TORSO = new THREE.Matrix4().makeRotationY(Math.PI);                      // item front +z (glTF) -> game front -z
+const R_ARM = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0));  // along the forearm, outward to the left
+const R_BLADE = new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0));
+const place = (w, m, x, y, z) => { w.quaternion.setFromRotationMatrix(m); w.position.set(x, y, z); return w; };
+const KEYS = { prim: "TitanWpn_", q: "TitanOrd_", e: "TitanDef_" };
+export async function build(cls, lo, opts = {}) {
+  const D = MECH_BLOCKS[cls].dims; opts = { A2: D.A2, L2: D.L2, ...opts };
+  const r = makeRig("you", { cls, lo: { prim: lo.prim, q: lo.q, e: lo.e, kit: lo.kit, x: lo.x } }); r.pose(.016, {});
+  const info = { cls, lo, joints: {} };
+  if (!opts.current) {
+    // primary: the item's grip at the game's grip, the left hand reaching to the item's Foregrip
+    const g = r.gun; for (const c of [...g.children]) if (c !== r.muzzle) c.visible = false;
+    const w = await item(KEYS.prim + lo.prim); w.rotation.y = Math.PI; w.position.copy(r.hold.grip); g.add(w); w.updateMatrixWorld(true);
+    const inGun = (n) => { const p = new THREE.Vector3(); n.getWorldPosition(p); return g.worldToLocal(p); };
+    const fg = node(w, "_Foregrip"), mz = node(w, "_Muzzle"), sm = node(w, "_ShieldMount");
+    if (fg) r.hold.fore = inGun(fg); if (mz) r.muzzle.position.copy(inGun(mz)); r.hold.mag = null;
+    info.joints.Socket_Primary = r.hold.grip.toArray(); info.joints.Foregrip = r.hold.fore.toArray(); info.joints.Muzzle = r.muzzle.position.toArray();
+    const mods = r.mods;
+    if (mods.q) { clear(mods.q); mods.q.add(place(await item(KEYS.q + lo.q), R_TORSO, 0, -.05, 0)); info.joints.Socket_Q = mods.q.position.toArray(); }
+    if (mods.kit) { clear(mods.kit); mods.kit.add(place(await item("TitanKit_coax"), R_TORSO, 0, -.15, 0)); info.joints.Socket_Coax = mods.kit.position.toArray(); }
+    const em = opts.emount, sig = (j) => j.children.filter((c) => c.isMesh).map((c) => c.geometry.attributes.position.count).join(",");
+    if (mods.e && em) {
+      if (em === "arm") { clear(mods.e); mods.e.add(place(await item(KEYS.e + lo.e), R_ARM, -.36, -opts.A2 * .55, 0)); info.joints.Socket_E = [-.36, -opts.A2 * .55, 0]; }
+      else if (em === "back") { clear(mods.e); mods.e.add(place(await item(KEYS.e + lo.e), R_TORSO, 0, 0, -.1)); info.joints.Socket_Back = mods.e.position.toArray(); }
+      else if (em === "gun") { clear(mods.e); if (sm) { const s = await item(KEYS.e + lo.e); s.children[0].scale.setScalar(1); sm.add(s); } }
+      else if (em === "legs") { /* makeRig hangs one on each shin but hands back only the first: find its twin by its build */
+        const k = sig(mods.e), js = [mods.e]; r.root.traverse((x) => { if (x !== mods.e && !x.isMesh && x.children.length && sig(x) === k) js.push(x); });
+        for (const j of js) { const sd = j.getWorldPosition(new THREE.Vector3()).x > r.root.getWorldPosition(new THREE.Vector3()).x ? 1 : -1; clear(j);
+          const it = place(await item(KEYS.e + lo.e), R_TORSO, sd * .3, -opts.L2 * .42, 0); if (sd > 0) it.scale.x = -1; j.add(it); }
+        info.joints.Socket_L_Shin = [-.3, -opts.L2 * .42, 0]; info.joints.Socket_R_Shin = [.3, -opts.L2 * .42, 0]; }
+    }
+    if (opts.blade === true) { const MB = MECH_BLOCKS[cls], hv = cls === "heavy", back = Math.max(...MB.parts.torso.map((q) => q[2] * MB.g)) * (hv ? 1.14 : 1), shx = D.SH_X * (hv ? 1.45 : 1);
+      opts.blade = [shx * .45, D.SH_Y + .5, back + .2]; }
+    if (opts.blade) { const b = place(await item("TitanMelee_blade"), R_BLADE, opts.blade[0], opts.blade[1], opts.blade[2]); b.rotateOnWorldAxis(new THREE.Vector3(0, 0, 1), -.45); r.torso.add(b); info.joints.Socket_Blade = opts.blade; }
+    r.pose(.016, {}); r.pose(.016, {});
+  }
+  return { r, info };
+}
+window.TMC = { build, THREE, U, scene, cam, render, renderer };
+window.TMC_READY = true;
+</script></body></html>
