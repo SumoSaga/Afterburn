@@ -944,10 +944,26 @@ const cv = renderer.domElement;
    not a browser without pointer lock. Falling back to free-cursor look for good on that one refusal left the cursor to hit the
    bottom of the screen, and then the view couldn't go down any further (P100). Now only repeated refusals outside the cool-down,
    or no pointer lock at all, switch to free-cursor look; otherwise the field says "click to take the mouse back". */
+/* P104 F8 look readout: everything that decides where the view points, for a screenshot when the view stops going down.
+   "last down move" is when the browser last reported the mouse going down: if that stays fresh while the view is stuck, the
+   game is dropping the moves ("ignored" says why); if it goes stale while you pull down, the browser isn't sending them. */
+const LOOK = { on: false, dy: 0, n: 0, downAt: 0, why: "", el: Object.assign(document.createElement("pre"), { id: "lookdbg" }) };
+LOOK.el.style.cssText = "display:none;position:fixed;left:10px;top:120px;z-index:60;margin:0;padding:8px 10px;background:rgba(0,0,0,.72);color:#bfe;font:12px/1.35 monospace;pointer-events:none;white-space:pre";
+document.body.appendChild(LOOK.el);
+function lookDbg() { if (!LOOK.on) return; const D = 180 / Math.PI, f = (v) => (v * D).toFixed(1) + "\u00b0", tot = cam.rotation.x;
+  LOOK.el.textContent = ["LOOK READOUT  P" + (window.AB_BUILD || "?") + "  (F8 hides)",
+    "pitch " + f(P.pitch) + "   limits " + f(-1.5) + " .. " + f(1.5) + "   camera " + f(tot),
+    "offsets  gun kick " + f(VM.cam.pitch) + "  clip shake " + f(EMBER.cam.p) + "  roll " + f(P.roll + VM.cam.roll + EMBER.cam.r),
+    "recoil to settle " + f(P.rcP || 0) + "   since last shot " + (P.rcT || 0).toFixed(2) + " s",
+    "mouse  locked " + locked + "  free-cursor " + noLock + "  refusals " + lockFails + "  lock element " + (document.pointerLockElement ? document.pointerLockElement.tagName : "none"),
+    "moves " + LOOK.n + "  last down move " + (LOOK.downAt ? ((performance.now() - LOOK.downAt) / 1000).toFixed(1) + " s ago" : "never") + "  last dy " + LOOK.dy + "  ignored: " + (LOOK.why || "no"),
+    "state  wall " + !!P.wall + "  mantle " + !!P.mantle + "  slide " + !!P.sliding + "  ground " + !!P.grounded + "  seq " + (P.seq ? P.seq.kind : "none") + "  titan " + !!P.titan,
+    "       map " + !!MAP.on + "  panel " + !!panelOpen + "  wheel " + !!OW.on + "  3rd person " + !!EMBER.tpv + "  dead " + (P.dead > 0) + "  reload " + (P.reload || 0).toFixed(2)].join("\n"); }
 let lockFails = 0, unlockAt = -1e9;
-function lockFailed() { if (performance.now() - unlockAt < 1600) return; if (++lockFails >= 4) noLock = true; }
-function wantLock() { if (!cv.requestPointerLock) { noLock = true; return; } try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(lockFailed); } catch (e) { lockFailed(); } }
-document.addEventListener("pointerlockchange", () => { const was = locked; locked = document.pointerLockElement === cv; if (locked) lockFails = 0; else unlockAt = performance.now(); if (!locked) { mouseDown = false; for (const k in K) K[k] = false; if (was && started && !panelOpen && !MAP.on) openSettings(); } });   // Escape frees the mouse, and that is the way into Settings
+let lockReq = null;
+function lockFailed() { const q = lockReq; lockReq = null; if (!q || performance.now() - unlockAt < 1600) return; if (++lockFails >= 4) noLock = true; }   // P104: Chrome reports one refusal twice (the pointerlockerror event and the promise), so each request now counts once; two clicks used to count as four
+function wantLock() { if (!cv.requestPointerLock) { noLock = true; return; } lockReq = {}; try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(lockFailed); } catch (e) { lockFailed(); } }
+document.addEventListener("pointerlockchange", () => { const was = locked; locked = document.pointerLockElement === cv;  if (locked) { lockFails = 0; noLock = false; } else unlockAt = performance.now(); if (!locked) { mouseDown = false; for (const k in K) K[k] = false; if (was && started && !panelOpen && !MAP.on) openSettings(); } });   // Escape frees the mouse, and that is the way into Settings
 document.addEventListener("pointerlockerror", lockFailed);
 const active = () => started && !panelOpen && (locked || noLock || MAP.on);
 function toggleMap() { if (MAP.on) { setMap(false); wantLock(); } else { setMap(true); for (const k in K) K[k] = false; mouseDown = false; if (document.pointerLockElement) document.exitPointerLock(); } }
@@ -956,6 +972,7 @@ function useKey() { if (P.seq || P.titan || P.rodeo) return; const near = (t, r)
   const m = P.mine; if (m && near(m, 7) && Math.abs(m.pos.y - P.pos.y) < 6) { startEnter(m); return; }
   const foe = TITANS.find((t) => t.team !== "you" && near(t, 5.5)); if (foe) startRodeo(foe); }
 addEventListener("keydown", (e) => { if (started && !panelOpen && e.ctrlKey) e.preventDefault(); if (e.repeat) return; if (started && ["Space", "Tab", "KeyC", "KeyR", "KeyE", "KeyV", "KeyQ", "KeyF", "KeyG", "KeyX", "Digit1", "Digit2", "Digit3"].includes(e.code)) e.preventDefault();
+  if (e.code === "F8") { e.preventDefault(); LOOK.on = !LOOK.on; LOOK.el.style.display = LOOK.on ? "block" : "none"; return; }
   if (e.code === "KeyP" && started && !MAP.on) { togglePanel(); return; }
   if (e.code === "Tab" && started && !panelOpen) { toggleMap(); return; }
   if (MAP.on) { MAP.keys[e.code] = true; if (e.code === "KeyT") again(); return; }
@@ -967,9 +984,9 @@ addEventListener("keydown", (e) => { if (started && !panelOpen && e.ctrlKey) e.p
   if (!runOn && !runDone && ["KeyW", "KeyA", "KeyS", "KeyD"].includes(code)) runOn = true; });
 addEventListener("keyup", (e) => { K[e.code === "ControlLeft" ? "KeyC" : e.code] = false; MAP.keys[e.code] = false; });
 addEventListener("blur", () => { for (const k in K) K[k] = false; mouseDown = false; });
-cv.addEventListener("mousedown", (e) => { if (!started || panelOpen) return; if (!locked && !noLock) { wantLock(); return; } if (e.button === 1) { e.preventDefault(); owOpen("mouse"); return; } if (OW.on) { if (e.button === 0) owClick(); return; } if (e.button === 0) mouseDown = true; if (e.button === 2 && P.titan) { const pr = loOf(P.titan).prim; if (pr === "vulcan") { P.titan.vmode = P.titan.vmode === "long" ? "close" : "long"; say(P.titan.vmode === "long" ? "Barrels on long precision." : "Barrels on close spread.", 1.4); snd("ti_vmode"); } else if (PRIM[pr].alt) P.adsHeld = true; else K._rockets = true; } if (e.button === 2 && !P.titan) P.adsHeld = true; });
+cv.addEventListener("mousedown", (e) => { if (!started || panelOpen) return; if (!locked) { wantLock(); if (!noLock) return; } if (e.button === 1) { e.preventDefault(); owOpen("mouse"); return; } if (OW.on) { if (e.button === 0) owClick(); return; } if (e.button === 0) mouseDown = true; if (e.button === 2 && P.titan) { const pr = loOf(P.titan).prim; if (pr === "vulcan") { P.titan.vmode = P.titan.vmode === "long" ? "close" : "long"; say(P.titan.vmode === "long" ? "Barrels on long precision." : "Barrels on close spread.", 1.4); snd("ti_vmode"); } else if (PRIM[pr].alt) P.adsHeld = true; else K._rockets = true; } if (e.button === 2 && !P.titan) P.adsHeld = true; });
 addEventListener("mouseup", (e) => { if (e.button === 1) owClose(); if (e.button === 0) mouseDown = false; if (e.button === 2) P.adsHeld = false; });
-addEventListener("mousemove", (e) => { if (OW.on) { owMove(e.movementX, e.movementY); return; } if (!active() || MAP.on || P.dead > 0 || P.seq) return; const k = .0022 * CFG.sens * (P.titan ? (myBlind > 0 ? .4 : .8) * (v4() && P.titan.slowT > 0 ? .55 : 1) : 1) * (1 - (P.ads || 0) * pw().zoom * 1.2); P.yaw -= e.movementX * k; P.pitch = clamp(P.pitch - e.movementY * k, -1.5, 1.5); });
+addEventListener("mousemove", (e) => { LOOK.dy = e.movementY; LOOK.n++; LOOK.why = OW.on ? "order wheel" : !started ? "menu" : panelOpen ? "panel open" : !(locked || noLock || MAP.on) ? "mouse not taken" : MAP.on ? "map" : P.dead > 0 ? "dead" : P.seq ? "climbing in/out" : ""; if (e.movementY > 0) LOOK.downAt = performance.now(); if (OW.on) { owMove(e.movementX, e.movementY); return; } if (!active() || MAP.on || P.dead > 0 || P.seq) return; const k = .0022 * CFG.sens * (P.titan ? (myBlind > 0 ? .4 : .8) * (v4() && P.titan.slowT > 0 ? .55 : 1) : 1) * (1 - (P.ads || 0) * pw().zoom * 1.2); P.yaw -= e.movementX * k; P.pitch = clamp(P.pitch - e.movementY * k, -1.5, 1.5); });
 cv.addEventListener("contextmenu", (e) => e.preventDefault());
 
 /* ---------- screen furniture ---------- */
@@ -1566,7 +1583,7 @@ function helm(dt) { const on = started && !MAP.on && !P.titan && !P.seq && P.dea
 const putT = (e, v) => { v = String(v); if (e._t !== v) { e._t = v; e.textContent = v; } }, putH = (e, v) => { if (e._h !== v) { e._h = v; e.innerHTML = v; } };
 // a planet's lava burns whoever stands in it, pilot or Titan (the planets are in mf/mapgen.js)
 let lavaT = 0; function lavaBurn(dt) { if ((lavaT -= dt) > 0 || P.dead > 0) return; lavaT = .3; const T0 = P.titan, at = T0 ? T0.pos : P.pos; if (!lavaAt(at.x, at.z) || at.y - groundH(at.x, at.z) > 1.2) return; if (T0) hurtTitan(T0, 120, true); else hurtPilot(25); say("Lava. Get out of it.", 1); }
-function hud(dt) { stepDmg(dt); helm(dt); tbars(dt); weakMarks(); campWatch(); oob(dt); lavaBurn(dt); nav(); scope(dt); crossGap(); el.cross.className = hitT > 0 ? (critT > 0 ? "hit crit" : "hit") : ""; WK.lock.style.display = P.titan && lockWarn > 0 ? "block" : "none"; WK.blind.style.opacity = P.titan && myBlind > 0 ? Math.min(1, myBlind / 1.2) : 0; if (sayT > 0) { sayT -= dt; if (sayT <= 0) say(""); } cockpit(dt); if (P.titan || CK.mode !== "off") { putT(el.state, ""); el.foe.style.display = "none"; return; }
+function hud(dt) { lookDbg(); stepDmg(dt); helm(dt); tbars(dt); weakMarks(); campWatch(); oob(dt); lavaBurn(dt); nav(); scope(dt); crossGap(); el.cross.className = hitT > 0 ? (critT > 0 ? "hit crit" : "hit") : ""; WK.lock.style.display = P.titan && lockWarn > 0 ? "block" : "none"; WK.blind.style.opacity = P.titan && myBlind > 0 ? Math.min(1, myBlind / 1.2) : 0; if (sayT > 0) { sayT -= dt; if (sayT <= 0) say(""); } cockpit(dt); if (P.titan || CK.mode !== "off") { putT(el.state, ""); el.foe.style.display = "none"; return; }
   hudT -= dt; if (hudT > 0) return; hudT = .08; const m = P.mine;
   const W = pw(), anti = P.weapon === 1, word = anti ? (P.atRl > 0 ? "reloading" : P.charge > 0 ? (LOAD.anti === "seeker" ? "locking " + Math.round(P.charge * 100) + "%" : "charging") : P.atMag <= 0 && P.atRes <= 0 ? "empty" : "") : P.reload > 0 ? "reloading" : "";
   putT(el.lab1, "Pilot"); el.hpfill.style.width = P.hp / HP * 100 + "%"; putT(HX.hp, Math.max(0, Math.ceil(P.hp))); HX.hpbar.classList.toggle("low", P.hp < HP * .35); putT(el.speed, hs().toFixed(1) + " m/s");
@@ -1577,7 +1594,7 @@ function hud(dt) { stepDmg(dt); helm(dt); tbars(dt); weakMarks(); campWatch(); o
   el.meterfill.style.width = (m ? 100 : P.meter) + "%"; HX.tm.classList.toggle("full", !m && P.meter >= 100); putT(el.meterlab, m ? "Titan: standing by" : DROPS.some((D) => D.team === "you") ? "Titan: on its way" : P.meter >= 100 ? "Titan ready: press V" : "Titan " + Math.floor(P.meter) + "%");
   const foe = TITANS.find((o) => o.team === "foe"); el.foe.style.display = "none"; 
   const near = !P.seq && m && m.alive && m.doom <= 0 && Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z) < 7, nearFoe = !near && !P.rodeo && TITANS.some((t) => t.team !== "you" && t.alive && t.doom <= 0 && Math.hypot(t.pos.x - P.pos.x, t.pos.z - P.pos.z) < 5.5 && Math.abs(t.pos.y - P.pos.y) < 9);
-  putT(el.state, !locked && !noLock && !panelOpen ? "CLICK TO TAKE THE MOUSE BACK" : P.rodeo ? "RIDING. SPACE LETS GO" : near ? (P.battery ? "PRESS E TO FIT THE BATTERY" : "PRESS E TO CLIMB IN") : nearFoe ? "PRESS E TO CLIMB ON" : P.battery ? "CARRYING A BATTERY" : P.wall ? "WALL RUN" : P.mantle ? "CLIMB" : P.sliding ? "SLIDE" : pilotLift() >= 5 && TITANS.some((t) => t.team !== "you" && t.alive && aboveSight(t, P.pos.x, P.pos.y + 1, P.pos.z) && Math.hypot(t.pos.x - P.pos.x, t.pos.z - P.pos.z) < 60) ? "HIGH GROUND · ABOVE THE MECH'S SIGHTLINE" : ""); }
+  putT(el.state, !locked && !noLock && !panelOpen ? "CLICK TO TAKE THE MOUSE BACK" : !locked && noLock && !panelOpen && !window.__hold ? "MOUSE NOT LOCKED · THE VIEW STOPS AT THE SCREEN EDGE · CLICK TO LOCK" : P.rodeo ? "RIDING. SPACE LETS GO" : near ? (P.battery ? "PRESS E TO FIT THE BATTERY" : "PRESS E TO CLIMB IN") : nearFoe ? "PRESS E TO CLIMB ON" : P.battery ? "CARRYING A BATTERY" : P.wall ? "WALL RUN" : P.mantle ? "CLIMB" : P.sliding ? "SLIDE" : pilotLift() >= 5 && TITANS.some((t) => t.team !== "you" && t.alive && aboveSight(t, P.pos.x, P.pos.y + 1, P.pos.z) && Math.hypot(t.pos.x - P.pos.x, t.pos.z - P.pos.z) < 60) ? "HIGH GROUND · ABOVE THE MECH'S SIGHTLINE" : ""); }
 
 /* ---------- frame ---------- */
 const H = 1 / 120; let acc = 0, last = performance.now(), menuSpin = 0;
