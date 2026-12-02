@@ -498,7 +498,16 @@
   .wf-map .wn { cursor: default; } .wf-map .wn.front { cursor: pointer; } .wf-map .wn circle { stroke-width: .5; } .wf-map text { font: 600 2px var(--font-display); fill: #d9d2c2; text-anchor: middle; letter-spacing: .05em; }
   .wf-map text.pc { font: 500 1.8px var(--font-num); fill: #f2c46a; } .wf-map .ring { fill: none; stroke: #f2c46a; stroke-width: .3; animation: wfring 1.8s ease-in-out infinite; } .wf-map .sel .ring { stroke-width: .8; }
   @keyframes wfring { 50% { opacity: .35; } }
-  #m-war[hidden], #m-modes[hidden], #m-fieldcard[hidden] { display: none !important; }
+  #m-war[hidden], #m-modes[hidden], #m-fieldcard[hidden], #m-browse[hidden], #m-gate[hidden], #m-first[hidden], #m-weekend[hidden] { display: none !important; }
+  /* Browse, the weekend card and the first-match card (Prototype 111) */
+  .br-filt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .br-filt .m-seg { min-width: 220px; } #br-mut { background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-subtle); border-radius: 4px; padding: 7px; font-size: 12px; }
+  .br-chk { font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 4px; }
+  .br-list { display: flex; flex-direction: column; gap: 6px; } .br-row { display: grid; grid-template-columns: 1.6fr 1fr 1.2fr 70px auto; align-items: center; gap: 10px; padding: 8px 10px; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 6px; font-size: 13px; }
+  #m-browse .br-maps .br-row, .br-row:has(.br-rank) { grid-template-columns: 24px 1.8fr 90px auto auto; } .br-row.full { opacity: .55; } .br-row small { display: block; font-size: 11px; color: var(--text-muted); }
+  .br-n b { font: 700 13px/1.2 var(--font-display); letter-spacing: .06em; text-transform: uppercase; } .br-t { display: flex; flex-wrap: wrap; gap: 4px; } .br-p { font: 600 13px var(--font-num); text-align: right; } .br-rank { font: 700 15px var(--font-num); color: var(--accent-primary); text-align: center; }
+  .br-week { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 10px; border: 1px solid rgba(242,196,106,.45); border-radius: 6px; background: rgba(242,196,106,.07); font-size: 13px; } .br-week b { font: 700 12px var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: #f2c46a; }
+  .br-wk { margin: 0; font-size: 13px; color: var(--text-primary); line-height: 1.45; } .br-wk b { color: #f2c46a; font-family: var(--font-display); letter-spacing: .06em; text-transform: uppercase; margin-right: 4px; }
+  #m-first { border-color: var(--accent-primary); }
   .wf-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   #start .wf { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border-subtle); border-radius: 6px; background: var(--bg-card); text-align: left; cursor: pointer; color: var(--text-primary); }
   #start .wf.on { border-color: var(--accent-primary); box-shadow: inset 0 0 0 1px var(--accent-primary); } .wf-h { display: flex; justify-content: space-between; } .wf-h b { font: 700 14px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; } .wf-h span, .wf-s, .wf-r { font-size: 12px; color: var(--text-muted); }
@@ -668,9 +677,9 @@
 </style>
 <script>
   // Every file of the game is asked for with this build number on the end, so a new build is never mixed with old files a browser kept.
-  window.AB_BUILD = "110";
+  window.AB_BUILD = "111";
   (function () { var v = "?v=" + window.AB_BUILD, m = { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" };
-    ["battle", "campaign", "editor", "engine", "figure", "game", "garage", "hands", "icons", "loadout", "mapgen", "mechblocks", "net", "parts", "puppet", "titan", "tuning", "meta", "war"].forEach(function (n) { m["./mf/" + n + ".js"] = "./mf/" + n + ".js" + v; });
+    ["battle", "campaign", "editor", "engine", "figure", "game", "garage", "hands", "icons", "loadout", "mapgen", "mechblocks", "net", "parts", "puppet", "titan", "tuning", "meta", "war", "browse"].forEach(function (n) { m["./mf/" + n + ".js"] = "./mf/" + n + ".js" + v; });
     var s = document.createElement("script"); s.type = "importmap"; s.textContent = JSON.stringify({ imports: m }); document.currentScript.after(s); })();
 </script>
 </head>
@@ -740,7 +749,7 @@
 <div id="m-fade" style="position:fixed;inset:0;background:#080706;opacity:0;pointer-events:none;z-index:19"></div>
 <div id="start" class="on-play">
   <header id="m-top">
-    <div class="m-brand">AFTERBURN<small>P110</small></div>
+    <div class="m-brand">AFTERBURN<small>P111</small></div>
     <nav id="m-nav">
       <button data-tab="play" class="on">Play</button>
       <button data-tab="loadouts">Loadouts</button>
@@ -763,13 +772,16 @@
     <section data-pane="play">
       <div class="m-col">
         <div class="m-card">
-          <div class="m-seg" id="m-mode"><button data-mode="solo" class="on">Solo vs AI</button><button data-mode="lobby">Private Lobby</button><button data-mode="war">Galactic War</button></div>
+          <div class="m-seg" id="m-mode"><button data-mode="solo" class="on">Solo vs AI</button><button data-mode="lobby">Lobby</button><button data-mode="war">Galactic War</button><button data-mode="browse">Browse</button></div>
           <div class="m-sides" id="m-modes">
             <button class="m-side" data-role="a"><i><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-3 4 3 4H5"/></svg></i><b>Attack</b><span>Push through every sector and take the citadel.</span></button>
             <button class="m-side" data-role="d"><i><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></i><b>Defend</b><span>Fall back a sector at a time and run them out of tickets.</span></button>
           </div>
         </div>
+        <div class="m-card" id="m-first" hidden></div>
+        <div class="m-card" id="m-gate" hidden></div>
         <div class="m-card" id="m-war" hidden></div>
+        <div class="m-card" id="m-browse" hidden></div>
         <div class="m-card" id="m-lobby">
           <div class="m-lobhead"><span class="m-lab">Room</span><span id="m-room" class="m-code">—</span><button id="m-copy" class="m-mini" disabled>Copy</button><button id="mp-team" class="m-mini" hidden>Swap side</button></div>
           <div class="m-lobrow"><input id="mp-name" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false"><button id="mp-host" class="m-mini">Host</button><input id="mp-code" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false"><button id="mp-join" class="m-mini">Join</button></div>
@@ -795,6 +807,7 @@
             <p class="m-sub">The same kind and number always make the same field. Building one loads the page again.</p>
           </div>
         </div>
+        <div class="m-card" id="m-weekend" hidden></div>
       </div>
       <div id="rejoin" hidden></div>
     </section>
@@ -875,15 +888,15 @@
   <div class="row"><button id="t-meter">Fill the Titan meter</button><button id="t-copy">Copy settings</button><button id="t-reset">Defaults</button><button id="t-close" class="on">Back to the yard</button></div>
   <p id="t-note" class="lab"></p>
 </div>
-<script src="punch/punch.js?v=110"></script>
-<script src="punch/punch-lab.js?v=110"></script>
-<script src="cb/genbuild.js?v=110"></script>
-<script src="cb/machines.js?v=110"></script>
-<script src="cb/soldiers.js?v=110"></script>
-<script src="cb/cbmechdata.js?v=110"></script>
-<script src="cb/cbmech.js?v=110"></script>
-<script src="cb/cbnature.js?v=110"></script>
-<script src="cb/cbweather.js?v=110"></script>
+<script src="punch/punch.js?v=111"></script>
+<script src="punch/punch-lab.js?v=111"></script>
+<script src="cb/genbuild.js?v=111"></script>
+<script src="cb/machines.js?v=111"></script>
+<script src="cb/soldiers.js?v=111"></script>
+<script src="cb/cbmechdata.js?v=111"></script>
+<script src="cb/cbmech.js?v=111"></script>
+<script src="cb/cbnature.js?v=111"></script>
+<script src="cb/cbweather.js?v=111"></script>
 <script type="module">import "./mf/game.js";</script>
 </body>
 </html>
