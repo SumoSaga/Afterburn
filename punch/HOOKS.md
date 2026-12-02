@@ -75,3 +75,9 @@ vault (Audio - Sound and Music Pass). Nothing in the vault or that list is copie
 - Footsteps: every step take keeps only its first footfall (about 0.3 s, 40 ms fade); dirt and wet lose the crunch above 2.5 to 3 kHz; step gains are lower (director 0.22 to 0.75 by speed, bank 0.4).
 - Slide: the director keeps the scrape's handle and fades it out in 0.18 s when the slide ends, the pilot leaves the ground, or a wall run starts.
 - Menu music: Punch starts on the first click or key press when sound is on (browsers block audio before one), and the Loadouts tab plays the hangar cue.
+
+## Prototype 99: punch and direction
+- `TRIM` (after the V2 merge) lifts the close layers of the player's guns about 4 dB (shotgun, sniper, revolver more) and blasts about 2.6 dB. wire.py's loudness matching had flattened them under the new music and beds.
+- The master compressor attacks at 25 ms, not 12, so each crack gets through before it squeezes.
+- Firing, or a shot or blast within 35 m, dips the music (to 0.5 for your own, 0.7 for others) and the ambience for about a second.
+- Gunfire and blasts within 150 m go through an HRTF panner plus a level balance. Sounds behind you lose their top end and about 2 dB, so front and back read apart. `SET.hrtf = 0` turns the HRTF off.
