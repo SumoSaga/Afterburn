@@ -118,21 +118,38 @@
     else { if (fo.slid) { slideEnd(); fo.slid = false; } if (fo.was && P.vel.y > 3) sfx("fs_" + surf, { gain: .55, pitch: .95 }); fo.air += dt; fo.vy = P.vel.y; if (fo.canD && !P.canDouble) sfx("fs_jumpkit"); }
     fo.canD = P.canDouble; fo.was = P.grounded || !!P.wall; }
 
-  /* ---------- music (Punch v0.7): which cue fits what is happening ----------
-     Out of a match: the menu tab picks main theme, hangar or star map. In a match: the drop-in sting, then "advance";
-     "contact" while the fight round you is hot (Punch's heat: shots and hits within 45 m, foe Titans within 60 m) and
-     for 12 s after it cools; "final" on the last sector or in overtime; a victory or defeat sting at the end.
-     Points taken or lost, a sector falling and your Titan landing get stings. */
-  const MS = { hot: 0, sector: null, owners: null, drop: false, over: null, drops: new WeakSet() };
+  /* ---------- music (Punch v0.12, P105): an adaptive score ----------
+     Out of a match: the menu tab picks main theme, hangar or star map. In a match the score moves through intensity levels:
+       opening  once at the drop (horn call, brass build). It hands over when it ends, or early if a fight starts after 25 s.
+       field    (0) the calm, mellow bed while you move and plan.
+       contact  (1) while the fight round you is hot (Punch heat: shots and hits within 45 m, a foe Titan within 60 m).
+       pressure (2) attacker tickets under 40 %, or the last sector.
+       last stand (3) attacker tickets under 15 %, or overtime.
+     Climbing happens on the next bar (140 BPM) with a rise; dropping waits for 20 s of calm and plays a fall. Pressure and
+     last stand latch for the rest of the battle, so the score never slides back to field once the end is in sight.
+     Points taken or lost, a sector falling and your Titan landing still get stings; victory or defeat ends it. */
+  const BAR = 240 / 140, LV = ["field", "contact", "pressure", "laststand"];
+  const MS = D.score = { hot: 0, sector: null, owners: null, drop: false, over: null, drops: new WeakSet(), lvl: -1, floor: 0, calm: 0, pend: null, t0: 0, batt: null };
+  function goto(mu, lvl, cue) { const id = LV[lvl]; if (MS.pend === id) return; MS.pend = id;
+    const w = mu.state ? BAR - (mu.pos % BAR) : 0;   // land on the current cue's next bar line
+    setTimeout(() => { if (MS.pend !== id || !M || !M.started) return; MS.pend = null; if (cue) mu.sting(cue, false); MS.lvl = lvl; mu.want(id, BAR * 2); }, Math.max(0, w) * 1000); }
   function score(dt) { const mu = PUNCH.music; if (!mu) return; mu.cool(dt);
-    if (!M.started) { MS.drop = false; MS.over = null; MS.sector = null; MS.owners = null; const tab = (root.document && root.document.querySelector("#m-nav button.on")) ? root.document.querySelector("#m-nav button.on").dataset.tab : "";
+    if (!M.started) { Object.assign(MS, { drop: false, over: null, sector: null, owners: null, lvl: -1, floor: 0, calm: 0, pend: null, batt: null }); const tab = (root.document && root.document.querySelector("#m-nav button.on")) ? root.document.querySelector("#m-nav button.on").dataset.tab : "";
       mu.want(/^(loadouts|pilot|titan|group|faction)$/.test(tab) ? "hangar" : tab === "campaign" ? "starmap" : "menu"); return; }
     const B = M.B, OP = M.OP || {}, SECN = M.SECN || 1;
-    if (B.over) { if (!MS.over) { MS.over = B.over; mu.want(null, 4); mu.sting(B.over === "you" ? "victory" : "defeat"); } return; }
-    if (!MS.drop) { MS.drop = true; mu.sting("drop"); }
+    if (B.over) { if (!MS.over) { MS.over = B.over; MS.pend = null; mu.want(null, 4); mu.sting(B.over === "you" ? "victory" : "defeat"); } return; }
+    if (!MS.drop) { MS.drop = true; MS.t0 = clock; MS.lvl = -1; mu.want(mu.cues.opening ? "opening" : null, 1); }
     const foeTitan = (M.TITANS || []).some((t) => t.team === "foe" && t.alive && Math.hypot(t.pos.x - M.P.pos.x, t.pos.z - M.P.pos.z) < 60);
     if (mu.heat > 6 || foeTitan) MS.hot = 12; else MS.hot = Math.max(0, MS.hot - dt);
-    mu.want((OP.sector != null && OP.sector >= SECN - 1) || OP.ot > 0 ? "final" : MS.hot > 0 ? "contact" : "advance");
+    if (MS.batt !== OP.batt) { MS.batt = OP.batt; MS.floor = 0; }   // a fresh battle (tickets refilled) starts calm again
+    const r = OP.max ? OP.tickets / OP.max : 1, fight = OP.phase === "fight";
+    const base = OP.ot > 0 || (fight && r < .15) ? 3 : (fight && r < .4) || (OP.sector != null && OP.sector >= SECN - 1) ? 2 : 0;
+    MS.floor = Math.max(MS.floor, base); const want = Math.max(MS.floor, MS.hot > 0 ? 1 : 0);
+    if (MS.lvl < 0) { const age = clock - MS.t0;   // the opening holds unless the match turns hot or tense
+      if (mu.ended("opening") || age > 62 || want >= 2 || (want >= 1 && age > 25)) goto(mu, want, want >= 1 ? "rise" : null); }
+    else if (want > MS.lvl) { MS.calm = 0; goto(mu, want, want >= 2 ? "rise" : null); }
+    else if (want < MS.lvl) { MS.calm += dt; if (MS.calm > 20) { MS.calm = 0; goto(mu, want, "fall"); } }
+    else { MS.calm = 0; if (MS.pend && MS.pend !== LV[MS.lvl]) MS.pend = null; }
     if (MS.sector != null && OP.sector > MS.sector) mu.sting("sector"); MS.sector = OP.sector;
     const own = (M.POINTS || []).map((p) => p.owner); if (MS.owners) own.forEach((o, i) => { if (o === MS.owners[i]) return; if (o === "you") mu.sting("taken"); else if (MS.owners[i] === "you") mu.sting("lost"); }); MS.owners = own;
     for (const d of M.DROPS || []) if (d.team === "you" && !MS.drops.has(d)) { MS.drops.add(d); setTimeout(() => mu.sting("titanfall"), 2200); } }
