@@ -967,7 +967,7 @@ cv.addEventListener("contextmenu", (e) => e.preventDefault());
 
 /* ---------- screen furniture ---------- */
 const msg = $("msg"); function say(t, secs = 0) { msg.textContent = t; msg.style.display = t ? "block" : "none"; sayT = secs; }
-function begin(lock = true) { if (SND) SND.start(); saveLoad(); GARAGE.leave(); started = true; $("start").style.display = "none"; document.body.classList.remove("menu-up", "menu-noplay"); $("hud").style.display = "block"; restart(); if (lock) wantLock(); }
+function begin(lock = true) { prevEnd(true); if (SND) SND.start(); saveLoad(); GARAGE.leave(); started = true; $("start").style.display = "none"; document.body.classList.remove("menu-up", "menu-noplay"); $("hud").style.display = "block"; restart(); if (lock) wantLock(); }
 $("go").onclick = () => { if (UI.mode === "lobby") { if (NET.role === "host") hostStart(false); return; } if (NET.open) return; begin(); };   // the ready bar's button: Drop in alone, or Start match for a host
 /* ---------- going back to a match ----------
    Every few seconds the match you are in is noted in this browser. A match against the machine keeps where the
@@ -1131,10 +1131,8 @@ function wearSet(kind, i) { if (kind === "p") { const s = LOAD.psets[i]; if (!s)
 function saveSet(kind, name) { const L = kind === "p" ? LOAD.psets : LOAD.tsets; name = (name || "").trim().slice(0, 24) || (kind === "p" ? PW[LOAD.weapon].name + " kit" : buildOf(LOAD.chassis, LOAD.tlo[LOAD.chassis]) === "Custom" ? CHASSIS[LOAD.chassis].short + " " + (L.length + 1) : buildOf(LOAD.chassis, LOAD.tlo[LOAD.chassis]));
   const d = kind === "p" ? { name, ...pNow() } : { name, chassis: LOAD.chassis, lo: { ...LOAD.tlo[LOAD.chassis] } }, i = L.findIndex((s) => s.name.toLowerCase() === name.toLowerCase());
   if (i >= 0) { L[i] = d; LNOTE = "Saved over “" + name + "”."; } else if (L.length >= 12) { LNOTE = "Twelve is the most you can keep. Delete one first."; } else { L.push(d); LNOTE = "Saved “" + name + "”."; } }
-const setLabel = (kind, s) => (kind === "p" ? `${esc(s.name)}<em>${PW[s.weapon] ? PW[s.weapon].name : ""} · ${PW[s.sidearm] ? PW[s.sidearm].name : ""}</em>` : `${esc(s.name)}<em>${CHASSIS[s.chassis] ? CHASSIS[s.chassis].short : ""} · ${PRIM[s.lo && s.lo.prim] ? PRIM[s.lo.prim].name : ""}</em>`);
-function setBar(kind) { const L = kind === "p" ? LOAD.psets : LOAD.tsets, same = kind === "p" ? pSame : tSame;
-  return `<div class="lsets"><h2>Saved loadouts <span class="pts">${L.length} of 12 · click one to wear it</span></h2><div class="lrow">${L.map((s, i) => `<span class="lchip ${same(s) ? "on" : ""}"><button data-lwear="${kind}${i}">${setLabel(kind, s)}</button><button class="x ${LDEL === kind + i ? "arm" : ""}" data-ldel="${kind}${i}" title="Delete this loadout">${LDEL === kind + i ? "Sure?" : "×"}</button></span>`).join("") || `<em class="none">None saved yet. Put one together below and save it here.</em>`}</div>
-    <div class="lsave"><input id="lname-${kind}" maxlength="24" placeholder="${kind === "p" ? "Name this pilot loadout" : "Name this Titan loadout"}" autocomplete="off" spellcheck="false"><button data-lsave="${kind}">Save loadout</button><span class="lnote">${LNOTE}</span></div></div>`; }
+const setLabel = (kind, s) => (kind === "p" ? `${PW[s.weapon] ? PW[s.weapon].name : ""} · ${PW[s.sidearm] ? PW[s.sidearm].name : ""}` : `${CHASSIS[s.chassis] ? CHASSIS[s.chassis].short : ""} · ${PRIM[s.lo && s.lo.prim] ? PRIM[s.lo.prim].name : ""}`);
+let LDELT = 0;
 /* ---------- the menu shell (Prototype 94) ----------
    The vault's UI layout spec: a 56px top bar with three tabs (Play, Loadouts, Battlegroup), the faction pill, a More menu for
    the rarer pages and the settings gear. Play keeps a 440px column on the left and the field open on the right, with the
@@ -1143,7 +1141,7 @@ function setBar(kind) { const L = kind === "p" ? LOAD.psets : LOAD.tsets, same =
 const UI = (() => { let d = {}; try { d = JSON.parse(localStorage.getItem("ab-ui") || "{}") || {}; } catch (e) {} return { tab: "play", mode: d.mode === "lobby" ? "lobby" : "solo", lsub: d.lsub === "titan" ? "titan" : "pilot" }; })();
 const uiSave = () => { try { localStorage.setItem("ab-ui", JSON.stringify({ mode: UI.mode, lsub: UI.lsub })); } catch (e) {} };
 const FACCOL = { machine: "#38BDF8", militia: "#F97316" }, otherSide = (f) => (f === "machine" ? "militia" : "machine");
-function goTab(tab, sub) { if (sub) { UI.lsub = sub; uiSave(); } const bay = tab === "loadouts" ? UI.lsub : null;
+function goTab(tab, sub) { if (tab !== "loadouts") { loClose(); LPOP = ""; } if (sub) { UI.lsub = sub; uiSave(); } const bay = tab === "loadouts" ? UI.lsub : null;
   if (!!bay !== GARAGE.on) { const f = $("m-fade"); f.style.transition = "none"; f.style.opacity = 1; requestAnimationFrame(() => requestAnimationFrame(() => { f.style.transition = "opacity .5s"; f.style.opacity = 0; })); }
   GARAGE.setTab(bay); if (tab !== UI.tab || sub) snd("selector"); UI.tab = tab; $("m-main").className = "tab-" + tab + (tab === "loadouts" ? " lsub-" + UI.lsub : "");
   $("start").classList.toggle("on-play", tab === "play"); document.body.classList.toggle("menu-noplay", tab !== "play");
@@ -1161,31 +1159,87 @@ function cta() { const b = $("go"); if (!b) return; let nR = 0; try { nR = ROSTE
   if (UI.mode === "lobby") { if (NET.role === "host") { t = "Start match"; dis = nR < 2; } else if (NET.role === "guest") { t = NET.open ? "Waiting for host" : "Linking"; dis = true; } else { t = "Host or join"; dis = true; } }
   b.innerHTML = t + (dis ? "" : " <span>▶</span>"); b.disabled = dis; b.title = empty ? "Your battlegroup has no squads. Add some in Battlegroup." : ""; }
 const kitOut = () => { try { if (typeof mpOn !== "undefined" && mpOn && NET.role === "guest" && !started) hello(); else if (NET.role === "host" && !started && ROSTER[0]) ROSTER[0].kit = myKit(); } catch (e) {} };   // in a lobby, the host hears about the change
-function titanPane(btn) { const cls = LOAD.chassis, C = CHASSIS[cls], lo = LOAD.tlo[cls], m = mechOf(LOAD.side), bn = buildOf(cls, lo);
-  const pick = (key, T, ks) => `<div class="tsl" data-gslot="${key}">${ks.map((k) => `<button data-tslot="${key}:${k}" class="${lo[key] === k ? "on" : ""}"><span class="ti"><img src="${hpIcon(key, k) || BLANK}" data-ik="${hpKey(key, k)}" draggable="false"></span><b>${T[k].name}</b><span>${T[k].desc}</span></button>`).join("")}</div>`;
-  return `<section data-pane="titan" data-occ>${setBar("t")}<h2>Chassis</h2><div class="tch">${Object.entries(CHASSIS).map(([k, c]) => `<button data-ch="${k}" class="${cls === k ? "on" : ""}"><b>${c.short}</b><span>${c.name.split(" / ")[1]} · ${mechOf(LOAD.side, k).name}</span><em>${c.hull / 2500} bars · ${c.dash} ${c.dash > 1 ? "dashes" : "dash"} · ${c.speed} m/s</em><i>${c.traitName}</i></button>`).join("")}</div>
-    <p class="note"><b>${C.traitName}.</b> ${C.traitDesc} ${C.role}</p>
-    <h2>${m.name} <span class="pts">${bn === "Custom" ? "Your own build" : bn + " build"} · ${m.fac}</span></h2><div class="row">${BUILDS[cls].map((b, i) => btn("tbuild", i, b.name, bn === b.name)).join("")}</div><p class="note">A signature build fills every slot at once. Change any slot after and the build is your own. Each chassis keeps its own loadout.</p>
-    <h2>Primary weapon <span class="pts">Left mouse button${PRIM[lo.prim].alt ? ", right button for its other fire" : ""}</span></h2>${pick("prim", PRIM, slotPool("prim", cls))}
-    <h2>Ordnance <span class="pts">Q${PRIM[lo.prim].alt ? "" : " or the right mouse button"}</span></h2>${pick("q", ORDQ, slotPool("q", cls))}
-    <h2>Defensive kit <span class="pts">E</span></h2>${pick("e", DEFE, slotPool("e", cls))}
-    <h2>Core <span class="pts">X, once it has charged</span></h2>${pick("x", CORES, slotPool("x", cls))}
-    <h2>Chassis kit <span class="pts">Any chassis</span></h2>${pick("kit", UKITS, Object.keys(UKITS))}
-    <p class="note">V is the melee and C the electric smoke, which comes at a quarter core and throws off anyone riding you. Hold B to get out. At no hull a mech is doomed: it gets one last bar and can still fight. Every mech lands with no shield; a battery from an enemy mech or a supply crate gives it one.</p>
-    <h2>Loadout code</h2><textarea id="tcode" spellcheck="false">${esc(JSON.stringify(loadoutSchema(cls, lo), null, 1))}</textarea><div class="row"><button data-tcopy="1">Copy the code</button><button data-tpaste="1">Wear the code in the box</button></div><p class="note" id="tnote">This is your loadout in the spec's JSON form. Copy it to share a build, or paste someone's code into the box and press Wear.</p>
-    <h2>Paint</h2><div class="row">${PAINTS.map((c) => `<button data-paint="${c}" class="sw ${LOAD.paint === c ? "on" : ""}" style="background:${c}" title="Paint"></button>`).join("")}</div></section>`; }
+/* ---------- LOADOUTS: one hangar for the pilot and the Titan (Prototype 94) ----------
+   A 48px strip over the bay switches Pilot and Titan, holds the twelve saved presets of that side (the cross arms a red
+   "Del?" for three seconds), + Save and the { } code. Under it a 360px column of slot cards. Clicking a slot opens a 320px
+   drawer of everything that fits it; hovering an item puts it on the model, frames that part and fills the 300px inspector
+   bottom right with its numbers against what is equipped. Clicking equips it. The camera only moves on a slot click or an
+   item hover, never on the mouse wheel. */
+let LSLOT = "", LPOP = "", LPIN = false, PREV = null, LHOV = null;
+const TSL = { ch: 1, prim: 1, q: 1, e: 1, x: 1, tkit: 1 };
+const loNow = () => LOAD.tlo[LOAD.chassis];
+const slotGet = (sl) => (sl === "wpn" ? LOAD.weapon : sl === "sidearm" ? sideK() : sl === "ch" ? LOAD.chassis : sl === "tkit" ? loNow().kit : TSL[sl] ? loNow()[sl] : LOAD[sl]);
+function slotSet(sl, k) { if (sl === "wpn") LOAD.weapon = k; else if (sl === "ch") LOAD.chassis = k; else if (sl === "tkit") loNow().kit = k; else if (TSL[sl]) loNow()[sl] = k; else LOAD[sl] = k; }
+const camPart = (sl) => (sl === "tkit" ? "kit" : sl === "ch" ? null : sl);
+// hovering a drawer item wears it for a moment; leaving puts the real pick back, and nothing is saved until a click
+function preview(sl, k) { if (PREV && PREV.sl !== sl) prevEnd(true); if (!PREV) PREV = { sl, orig: slotGet(sl), ch: LOAD.chassis }; if (slotGet(sl) === k) return; slotSet(sl, k); GARAGE.refresh(); }
+function prevEnd(restore) { if (!PREV) return; const p = PREV; PREV = null; if (restore) { LOAD.chassis = p.ch; slotSet(p.sl, p.orig); GARAGE.refresh(); } }
+const firstLine = (t) => { const m = String(t || "").match(/^.*?[.!?](\s|$)/); return (m ? m[0] : String(t || "")).trim(); };
+const cdOf = (t) => { const m = String(t).match(/(\d+) seconds (to come back|each)/); return m ? +m[1] : null; };
+const NICHE = { mag: "Homing grenades · hull", arc: "Shield breaker · area", rail: "Charged beam · weak points", seeker: "Lock-on roof hit" };
+const ICOL = { x: "#f6c868", tkit: "#8fe0f0" };
+function slotIcon(sl, k) { if (sl === "wpn" || sl === "sidearm") return gunIcon(k); if (sl === "anti") return gunIcon(ANTIG[k] || "charge"); if (sl === "kit" || sl === "ord") return itemIcon(k);
+  if (sl === "ch") return ""; const key = sl === "tkit" ? "kit" : sl; return hpIcon(key, k) || BLANK; }
+const imgOf = (sl, k) => { if (sl === "ch") return `<span class="lo-chg">${CHASSIS[k].short[0]}</span>`; const key = sl === "tkit" ? "kit" : sl, ik = TSL[sl] ? ` data-ik="${hpKey(key, k)}"` : ""; return `<img src="${slotIcon(sl, k) || BLANK}"${ik} draggable="false">`; };
+// what each slot holds and how its items are named and described
+const SLOTS = {
+  wpn: { lab: "Primary", key: "1", items: () => Object.keys(PW).filter((k) => !PW[k].side), name: (k) => PW[k].name, line: (k) => firstLine(PW[k].desc), role: (k) => PW[k].role },
+  anti: { lab: "Anti-Titan", key: "2", items: () => Object.keys(ANTI), name: (k) => ANTI[k][0], line: (k) => firstLine(ANTI[k][1]), tag: (k) => NICHE[k] || "" },
+  sidearm: { lab: "Sidearm", key: "3", items: () => Object.keys(PW).filter((k) => PW[k].side), name: (k) => PW[k].name, line: (k) => firstLine(PW[k].desc), role: (k) => PW[k].role },
+  kit: { lab: "Tactical", key: "Q", items: () => Object.keys(KITS), name: (k) => KITS[k][0], line: (k) => firstLine(KITS[k][1]), role: (k) => KROLE[k], cd: (k) => cdOf(KITS[k][1]) },
+  ord: { lab: "Ordnance", key: "G", items: () => Object.keys(ORD), name: (k) => ORD[k][0], line: (k) => firstLine(ORD[k][1]), role: (k) => OROLE[k], cd: () => 18 },
+  ch: { lab: "Chassis", items: () => Object.keys(CHASSIS), name: (k) => CHASSIS[k].short, line: (k) => CHASSIS[k].traitName + ". " + firstLine(CHASSIS[k].traitDesc) },
+  prim: { lab: "Primary", key: "LMB", items: () => slotPool("prim", LOAD.chassis), name: (k) => PRIM[k].name, line: (k) => firstLine(PRIM[k].desc) },
+  q: { lab: "Ordnance", key: "Q", items: () => slotPool("q", LOAD.chassis), name: (k) => ORDQ[k].name, line: (k) => firstLine(ORDQ[k].desc), cd: (k) => ORDQ[k].cd },
+  e: { lab: "Defense", key: "E", items: () => slotPool("e", LOAD.chassis), name: (k) => DEFE[k].name, line: (k) => firstLine(DEFE[k].desc), cd: (k) => DEFE[k].cd },
+  x: { lab: "Core", key: "X", items: () => slotPool("x", LOAD.chassis), name: (k) => CORES[k].name, line: (k) => firstLine(CORES[k].desc) },
+  tkit: { lab: "Chassis kit", items: () => Object.keys(UKITS), name: (k) => UKITS[k].name, line: (k) => UKITS[k].desc } };
+const PSLOTS = ["wpn", "anti", "sidearm", "kit", "ord"], TSLOTS = ["ch", "prim", "q", "e", "x", "tkit"];
+// the click that equips an item is the old page's click, so saving, sounds and the light pulse stay as they were
+const equipAttr = (sl, k) => (sl === "wpn" ? `data-wpn="${k}"` : sl === "ch" ? `data-ch="${k}"` : TSL[sl] ? `data-tslot="${sl === "tkit" ? "kit" : sl}:${k}"` : `data-${sl}="${k}"`);
+/* the inspector's numbers: [label, value, higher is better, unit]. Bars run against the best in the slot. */
+function statsOf(sl, k) { if (sl === "wpn" || sl === "sidearm") { const w = PW[k]; return [["Damage", w.dmg[0] * (w.pellets || 1), 1], ["Rate", Math.round(60 / w.cd), 1, "/min"], ["Magazine", w.mag, 1], ["Reload", w.tube ? w.tube.beat : w.reload, 0, "s"], ["Vs pilots", w.role[0], 1, "/5"], ["Vs troops", w.role[1], 1, "/5"]]; }
+  if (sl === "anti") { const a = ATW[k] || ATW.rail; return [["Magazine", a.mag, 1], ["Reserve", a.res, 1], ["Reload", a.rl, 0, "s"], ["Move speed", Math.round(a.mv * 100), 1, "%"]]; }
+  if (sl === "kit" || sl === "ord") { const r = (sl === "kit" ? KROLE : OROLE)[k] || [0, 0], c = SLOTS[sl].cd(k); return [["Vs pilots", r[0], 1, "/5"], ["Vs troops", r[1], 1, "/5"], ...(c ? [["Cooldown", c, 0, "s"]] : [])]; }
+  if (sl === "ch") { const c = CHASSIS[k]; return [["Hull", c.hull / 2500, 1, " bars"], ["Dashes", c.dash, 1], ["Speed", c.speed, 1, " m/s"], ["Dash recharge", c.dashCd, 0, "s"], ["Capture weight", c.capW, 1, "x"]]; }
+  if (sl === "prim") return [["Magazine", PRIM[k].mag, 1]];
+  if (sl === "q") return [["Cooldown", ORDQ[k].cd, 0, "s"], ...(ORDQ[k].charges ? [["Charges", ORDQ[k].charges, 1]] : [])];
+  if (sl === "e") return [["Cooldown", DEFE[k].cd, 0, "s"]];
+  return []; }
+const fmtN = (v) => (Math.round(v * 100) / 100).toLocaleString("en");
+function inspHtml(sl, k) { const S = SLOTS[sl]; if (!S || k == null) return ""; const eq = slotGet(sl), now = PREV && PREV.sl === sl ? PREV.orig : eq, mine = statsOf(sl, k), base = statsOf(sl, now), pool = S.items().map((q) => statsOf(sl, q));
+  const rows = mine.map(([lab, v, hi, u = ""], i) => { const b = base[i] ? base[i][1] : v, top = Math.max(...pool.map((r) => (r[i] ? r[i][1] : 0)), v, 1e-6), d = v - b, good = hi ? d > 0 : d < 0;
+    return `<div class="li-row"><span class="li-lab">${lab}</span><span class="li-bar"><i style="width:${(v / top * 100).toFixed(1)}%"></i><s style="left:${(b / top * 100).toFixed(1)}%"></s></span><span class="li-v num">${fmtN(v)}${u}</span><span class="li-d num ${Math.abs(d) < 1e-9 ? "" : good ? "up" : "down"}">${Math.abs(d) < 1e-9 ? "" : (d > 0 ? "+" : "−") + fmtN(Math.abs(d))}</span></div>`; }).join("");
+  const desc = sl === "ch" ? CHASSIS[k].role : sl === "wpn" || sl === "sidearm" ? PW[k].desc : sl === "anti" ? ANTI[k][1] : sl === "kit" ? KITS[k][1] : sl === "ord" ? ORD[k][1] : S.line(k);
+  return `<div class="li-hd"><span class="lo-kbd">${S.lab}</span>${k === now ? '<span class="li-eq">Equipped</span>' : '<span class="li-cmp">vs ' + esc(S.name(now)) + "</span>"}</div><b class="li-name">${S.name(k)}</b><p class="li-role">${firstLine(desc)}</p>${rows || '<p class="li-none">No numbers to compare for this slot.</p>'}`; }
+function slotCard(sl) { const S = SLOTS[sl], k = slotGet(sl), r = S.role && S.role(k), tg = S.tag && S.tag(k), cd = S.cd && S.cd(k);
+  let extra = r ? miniRole(r) : tg ? `<em class="lo-tag">${tg}</em>` : "";
+  if (sl === "ch") { const C = CHASSIS[k], bn = buildOf(k, loNow()); extra = `<span class="lo-pips"><em>Hull</em>${pips(C.hull / 2500)}<em>Dash</em>${pips(C.dash)}</span>`;
+    return `<div class="lo-slot ${LSLOT === sl ? "open" : ""}" data-lslot="${sl}" data-cam="${sl}" role="button" tabindex="0"><span class="lo-ico">${imgOf(sl, k)}</span><span class="lo-txt"><i>${S.lab}</i><b>${C.short} · ${mechOf(LOAD.side).name}</b>${extra}</span>${(() => { const i = BUILDS[k].findIndex((b) => b.name === bn), nx = (i + 1) % BUILDS[k].length; return `<button class="lo-build ${i >= 0 ? "on" : ""}" data-tbuild="${nx}" title="Signature builds fill every slot at once. Click to load ${esc(BUILDS[k][nx].name)}.">${i >= 0 ? bn : "Custom"} ⇄</button>`; })()}</div>`; }
+  return `<div class="lo-slot ${LSLOT === sl ? "open" : ""}" data-lslot="${sl}" role="button" tabindex="0"><span class="lo-ico">${imgOf(sl, k)}</span><span class="lo-txt"><i>${S.lab}${S.key ? ` <kbd>${S.key}</kbd>` : ""}</i><b>${S.name(k)}</b>${extra}</span>${cd ? `<span class="lo-cd num">${cd}s</span>` : ""}</div>`; }
+function drawerHtml() { const S = SLOTS[LSLOT]; if (!S) return ""; const eq = PREV && PREV.sl === LSLOT ? PREV.orig : slotGet(LSLOT);
+  let h = `<div class="lo-dh"><b>${S.lab}</b><span>${S.items().length} to choose from</span><button data-lpin class="lo-pin ${LPIN ? "on" : ""}" title="Keep the drawer open after equipping">Pin</button><button data-lclose class="lo-x" title="Close (Esc)">✕</button></div><div class="lo-items">`;
+  h += S.items().map((k) => { const r = S.role && S.role(k), cd = S.cd && S.cd(k); return `<button class="lo-item ${k === eq ? "on" : ""}" ${equipAttr(LSLOT, k)} data-prev="${LSLOT}:${k}"><span class="lo-ico">${imgOf(LSLOT, k)}</span><span class="lo-txt"><b>${S.name(k)}</b>${r ? miniRole(r) : `<em>${S.tag && S.tag(k) || S.line(k)}</em>`}</span>${cd ? `<span class="lo-cd num">${cd}s</span>` : ""}</button>`; }).join("") + "</div>";
+  if (LSLOT === "ch") h += `<div class="lo-paint"><span class="m-lab">Paint</span>${PAINTS.map((c) => `<button data-paint="${c}" class="sw ${LOAD.paint === c ? "on" : ""}" style="background:${c}" title="Paint"></button>`).join("")}</div>`;
+  return h; }
+const pCode = () => JSON.stringify(pNow(), null, 1);
+function readPilot(t) { let j; try { j = JSON.parse(t); } catch (e) { return null; } if (!j || !PW[j.weapon] || PW[j.weapon].side) return null; return { weapon: j.weapon, sidearm: PW[j.sidearm] && PW[j.sidearm].side ? j.sidearm : sideK(), ord: ORD[j.ord] ? j.ord : LOAD.ord, kit: KITS[j.kit] ? j.kit : LOAD.kit, anti: ANTI[j.anti] ? j.anti : LOAD.anti }; }
+function loadoutsPane() { const kind = UI.lsub === "titan" ? "t" : "p", L = kind === "p" ? LOAD.psets : LOAD.tsets, same = kind === "p" ? pSame : tSame, slots = kind === "p" ? PSLOTS : TSLOTS;
+  const chips = L.map((x, i) => `<span class="lo-chip ${same(x) ? "on" : ""}" title="${esc(setLabel(kind, x))}"><button data-lwear="${kind}${i}">${esc(x.name)}</button><button class="x ${LDEL === kind + i ? "arm" : ""}" data-ldel="${kind}${i}" title="Delete">${LDEL === kind + i ? "Del?" : "✕"}</button></span>`).join("") || `<em class="lo-none">No saved ${kind === "p" ? "pilot" : "Titan"} presets yet</em>`;
+  const pop = LPOP === "save" ? `<div class="lo-pop"><b>Save this ${kind === "p" ? "pilot" : "Titan"} preset</b><div class="m-lobrow"><input id="lname-${kind}" maxlength="24" placeholder="Name it" autocomplete="off" spellcheck="false"><button data-lsave="${kind}" class="m-mini">Save</button></div><p class="m-sub">${LNOTE || "A name you already used is saved over. Twelve at most."}</p></div>`
+    : LPOP === "code" ? `<div class="lo-pop wide"><b>${kind === "p" ? "Pilot" : "Titan"} loadout code</b><textarea id="tcode" spellcheck="false">${esc(kind === "p" ? pCode() : JSON.stringify(loadoutSchema(LOAD.chassis, loNow()), null, 1))}</textarea><div class="m-lobrow"><button data-tcopy="1" class="m-mini">Copy</button><button data-tpaste="1" class="m-mini">Wear the code in the box</button></div><p class="m-sub" id="tnote">Copy it to share, or paste someone's code and press Wear.</p></div>` : "";
+  const foot = kind === "p" ? `<div class="lo-foot"><span class="m-lab">Loadout leans</span>${miniRole(loadRole())}</div>` : `<div class="lo-foot"><span class="m-lab">${CHASSIS[LOAD.chassis].traitName}</span><span class="m-sub">${firstLine(CHASSIS[LOAD.chassis].traitDesc)}</span></div>`;
+  const insK = LHOV && LHOV.sl === LSLOT ? LHOV.k : LSLOT ? slotGet(LSLOT) : null;
+  return `<section data-pane="loadouts"><div class="lo-head" data-occ><div class="m-seg lo-sw"><button data-lsub="pilot" class="${kind === "p" ? "on" : ""}">Pilot</button><button data-lsub="titan" class="${kind === "t" ? "on" : ""}">Titan</button></div>
+      <div class="lo-chips">${chips}</div><button data-lpop="save" class="lo-hb ${LPOP === "save" ? "on" : ""}">+ Save</button><button data-lpop="code" class="lo-hb ${LPOP === "code" ? "on" : ""}" title="Share or paste a loadout code">{ }</button>${pop}</div>
+    <div class="lo-slots ${kind === "p" ? "pil" : "tit"}" data-occ>${slots.map(slotCard).join("")}${foot}</div>
+    ${LSLOT ? `<div class="lo-drawer" data-occ>${drawerHtml()}</div>` : ""}
+    <div class="lo-insp" id="lo-insp" ${insK == null ? "hidden" : ""}>${insK == null ? "" : inspHtml(LSLOT, insK)}</div></section>`; }
+function loClose() { prevEnd(true); LSLOT = ""; LHOV = null; GARAGE.focus(null); }
 function buildSetup() { const U2 = FACTIONS[LOAD.side].units, list = LOAD.list[LOAD.side] = LOAD.list[LOAD.side].filter((id) => U2[id]), AS = LOAD.assets[LOAD.side], slots = deckSlots(), deckN = list.length + AS.length, avg = deckN ? Math.round(slots.filter(Boolean).reduce((t, c) => t + c.d.cost, 0) / deckN) : 0, btn = (attr, k, label, on, extra = "") => `<button data-${attr}="${k}" class="${on ? "on" : ""}" ${extra}>${label}</button>`;
   const tags = LOAD.tags[LOAD.side] || (LOAD.tags[LOAD.side] = {}); { const f = DF(), U3 = FACTIONS[f].units; LOAD.list[f] = (LOAD.list[f] || []).filter((id) => U3[id]); LOAD.assets[f] = LOAD.assets[f] || []; if (!LOAD.tags[f]) LOAD.tags[f] = {}; }
   const dkSlots = deckSlots(), dkN = dkSlots.filter(Boolean).length, dkAvg = dkN ? Math.round(dkSlots.filter(Boolean).reduce((t, c) => t + c.d.cost, 0) / dkN) : 0;
-  $("setup").innerHTML = `<section data-pane="loadouts"><div class="m-seg lsub-seg"><button data-lsub="pilot" class="${UI.lsub === "pilot" ? "on" : ""}">Pilot</button><button data-lsub="titan" class="${UI.lsub === "titan" ? "on" : ""}">Titan</button></div></section>
-    <section data-pane="pilot" data-occ>${setBar("p")}<p class="note">Everything here leans one of two ways: putting down enemy pilots, or clearing and holding off the troops who take points. Mix them to cover each other, or double down on one.</p>
-      <h2>Primary weapon <span class="pts">Key 1</span></h2><div class="gcards" data-gslot="wpn">${Object.entries(PW).filter(([, w]) => !w.side).map(([k, w]) => gc("wpn", k, w.name, gunIcon(k), LOAD.weapon === k, w.role)).join("")}</div>${gunCard(PW[LOAD.weapon] && !PW[LOAD.weapon].side ? PW[LOAD.weapon] : PW.carbine)}<p class="note">Hold the right mouse button to aim down the sights: you walk at 3.2 metres a second and the gun tightens up.</p>
-      <h2>Sidearm <span class="pts">Key 3</span></h2><div class="gcards" data-gslot="sidearm">${Object.entries(PW).filter(([, w]) => w.side).map(([k, w]) => gc("sidearm", k, w.name, gunIcon(k), sideK() === k, w.role)).join("")}</div>${gunCard(PW[sideK()])}
-      <h2>Ordnance <span class="pts">Key X</span></h2><div class="gcards" data-gslot="ord">${Object.entries(ORD).map(([k, d]) => gc("ord", k, d[0], itemIcon(k), LOAD.ord === k, OROLE[k], true)).join("")}</div><p class="note">${ORD[LOAD.ord][1]} One at a time, 18 seconds to come back.</p>
-      <h2>Tactical kit <span class="pts">Key Q</span></h2><div class="gcards" data-gslot="kit">${Object.entries(KITS).map(([k, d]) => gc("kit", k, d[0], itemIcon(k), LOAD.kit === k, KROLE[k], true)).join("")}</div><p class="note">${KITS[LOAD.kit][1]}</p>
-      <h2>Against Titans <span class="pts">Key 2</span></h2><div class="gcards" data-gslot="anti">${Object.entries(ANTI).map(([k, d]) => gc("anti", k, d[0], gunIcon(ANTIG[k] || "charge"), LOAD.anti === k)).join("")}</div><p class="note">${ANTI[LOAD.anti][1]}</p>
-      <h2>Your loadout</h2>${roleBars(loadRole(), true)}<h2>Also carried</h2><p class="note">A knife (F). It does 65, or finishes it outright from behind or when you are moving faster than 11 metres a second. You have 125 health, and it starts coming back 4.5 seconds after you were last hit.</p></section>
-    ${titanPane(btn)}
+  $("setup").innerHTML = `${loadoutsPane()}
     <section data-pane="group" class="dk"><div class="dk-facs">${Object.entries(FACTIONS).map(([k, f]) => `<button data-dkf="${k}" class="${DF() === k ? "on" : ""}"><b>${f.name}</b><span>${LOAD.side === k ? "You play this side" : "Deck for when you play this side"}</span></button>`).join("")}</div>
     <p class="note">${DF() === LOAD.side ? "Drag a card down into your deck, or press Put in deck. Drag a card out of the deck, or click it, to take it out. Each card goes in once, and what a card costs is its Command Points in the fight. Right-click any card to read what it does and to set its tech." : `You are playing ${FACTIONS[LOAD.side].name} right now. This deck is the one you bring when a match puts you on this side, so it is worth keeping ready.`} ${DF() !== LOAD.side ? `<button data-side="${DF()}" class="dk-play">Play ${FACTIONS[DF()].name} instead</button>` : ""}</p>
     <div class="dk-tools"><span>Show</span>${Object.entries(FILTS).map(([k, n]) => `<button data-dfilt="${k}" class="${DFILT === k ? "on" : ""}">${n}</button>`).join("")}<span>Sort by</span>${Object.entries(SORTS).map(([k, n]) => `<button data-dsort="${k}" class="${DSORT === k ? "on" : ""}">${n}</button>`).join("")}</div>
@@ -1193,15 +1247,20 @@ function buildSetup() { const U2 = FACTIONS[LOAD.side].units, list = LOAD.list[L
     <h2>How your troops arrive</h2><div class="row">${Object.entries(DOCTRINES).map(([k, d]) => btn("doc", k, d[0], LOAD.doctrine === k)).join("")}</div><p class="note">${DOCTRINES[LOAD.doctrine][1]} You can change this on the battle map at any time.</p>
     <div class="dk-dock" id="dock"><div class="dk-head"><b>${FACTIONS[DF()].name} deck</b><div class="dk-wrap"><button data-dpop="doc" class="dk-docbox ${pasOf(DF()) ? "set" : ""}" title="${pasOf(DF()) ? esc(PASSIVES[pasOf(DF())][1]) : "Pick a doctrine for this deck"}">${pasOf(DF()) ? `<i>Doctrine</i><strong>${PASSIVES[pasOf(DF())][0]}</strong>` : `<u>+</u><i>Doctrine</i>`}</button>${DPOP === "doc" ? docMenu() : ""}</div><span>${dkN} of ${LIST_MAX} cards · average ${dkAvg} Command Points · right-click a card for its details and tech</span><div class="dk-wrap dk-right"><button data-dpop="lib" class="dk-libbtn ${DPOP === "lib" ? "on" : ""}">Deck library <em>${libOf(DF()).length}</em></button>${DPOP === "lib" ? libPanel() : ""}</div></div><div class="deck" id="deck">${dkSlots.map((c, i) => c ? deckCard(c, i) : `<div class="pcard empty" data-slot="${i}"><span>Empty</span></div>`).join("")}</div></div></section>`;
   readyBar(); GARAGE.refresh(); buildCampaign(); }
+$("setup").addEventListener("click", (e) => { const sc = e.target.closest(".lo-slot[data-lslot]"); if (!sc || e.target.closest("button")) return; const sl = sc.dataset.lslot;
+  if (LSLOT === sl) loClose(); else { prevEnd(true); LSLOT = sl; LHOV = null; GARAGE.focus(camPart(sl)); } LPOP = ""; snd("selector", { pitch: 1.05 }); buildSetup(); bayFrame(); });
 $("setup").addEventListener("click", (e) => { if (DPOP && !e.target.closest(".dk-pop, [data-dpop]")) { DPOP = ""; DELARM = -1; buildSetup(); } const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
-  if (d.lsub) { goTab("loadouts", d.lsub); return; }
+  if (d.lsub) { if (d.lsub !== UI.lsub) { loClose(); LPOP = ""; } goTab("loadouts", d.lsub); return; }
+  if (d.lpop) { LPOP = LPOP === d.lpop ? "" : d.lpop; LNOTE = ""; buildSetup(); if (LPOP === "save") { const i = $("lname-" + (UI.lsub === "titan" ? "t" : "p")); if (i) i.focus(); } return; }
+  if (d.lclose != null) { loClose(); buildSetup(); bayFrame(); return; } if (d.lpin != null) { LPIN = !LPIN; buildSetup(); return; }
+  if (d.wpn || d.sidearm || d.ord || d.kit || d.anti || d.ch || d.tslot) prevEnd(false);   // the hovered pick is the one being equipped
   if (d.tcopy) { const c = $("tcode"); try { navigator.clipboard.writeText(c.value); $("tnote").textContent = "Copied. Paste it anywhere to share this build."; } catch (err) { c.select(); document.execCommand("copy"); } return; }
-  if (d.tpaste) { const r = readLoadout($("tcode").value); if (!r) { $("tnote").textContent = "That is not a loadout code this game can read."; return; } LOAD.chassis = r.cls; LOAD.tlo[r.cls] = r.lo; }
+  if (d.tpaste) { if (UI.lsub !== "titan") { const r = readPilot($("tcode").value); if (!r) { $("tnote").textContent = "That is not a pilot loadout code."; return; } Object.assign(LOAD, r); LPOP = ""; } else { const r = readLoadout($("tcode").value); if (!r) { $("tnote").textContent = "That is not a loadout code this game can read."; return; } LOAD.chassis = r.cls; LOAD.tlo[r.cls] = r.lo; LPOP = ""; } }
   else if (d.tslot) { const [s, k] = d.tslot.split(":"); LOAD.tlo[LOAD.chassis] = fixLoadout(LOAD.chassis, { ...LOAD.tlo[LOAD.chassis], [s]: k }); }
   else if (d.tbuild != null) LOAD.tlo[LOAD.chassis] = fixLoadout(LOAD.chassis, BUILDS[LOAD.chassis][+d.tbuild]);
-  if (d.lsave) { saveSet(d.lsave, ($("lname-" + d.lsave) || {}).value); LDEL = ""; }
+  if (d.lsave) { saveSet(d.lsave, ($("lname-" + d.lsave) || {}).value); LDEL = ""; if (/^Saved/.test(LNOTE)) LPOP = ""; }
   else if (d.lwear) { wearSet(d.lwear[0], +d.lwear.slice(1)); LDEL = ""; LNOTE = ""; GARAGE.pulse(d.lwear[0] === "p" ? "wpn" : "prim"); snd("reload", { gain: .6 }); }
-  else if (d.ldel) { if (LDEL === d.ldel) { (d.ldel[0] === "p" ? LOAD.psets : LOAD.tsets).splice(+d.ldel.slice(1), 1); LDEL = ""; LNOTE = "Deleted."; } else LDEL = d.ldel; }
+  else if (d.ldel) { clearTimeout(LDELT); if (LDEL === d.ldel) { (d.ldel[0] === "p" ? LOAD.psets : LOAD.tsets).splice(+d.ldel.slice(1), 1); LDEL = ""; LNOTE = "Deleted."; snd("selector", { pitch: .7 }); } else { LDEL = d.ldel; const armed = LDEL; LDELT = setTimeout(() => { if (LDEL === armed) { LDEL = ""; buildSetup(); } }, 3000); } }
   if (d.dpop != null) { DPOP = DPOP === d.dpop ? "" : d.dpop; DELARM = -1; LIBNOTE = ""; buildSetup(); return; }
   if (d.pasp != null) { LOAD.pasBy = LOAD.pasBy || {}; LOAD.pasBy[DF()] = d.pasp; DPOP = ""; }
   else if (d.dsave) { const n = $("dk-name"), over = deckSave(n ? n.value : ""); LIBNOTE = over ? "Saved over the deck with that name." : "Saved to your library."; DELARM = -1; }
@@ -1210,12 +1269,14 @@ $("setup").addEventListener("click", (e) => { if (DPOP && !e.target.closest(".dk
   else 
   if (d.tier) { const [id, br] = d.tier.split(":"); buyTier(id, br); } else if (d.wear) { const [id, br] = d.wear.split(":"); pickBranch(id, br); } else if (d.in) cardIn(d.in, -1); else if (d.out) cardOut(d.out); else if (d.side) { LOAD.side = d.side; DKF = null; } else if (d.dkf) DKF = d.dkf === LOAD.side ? null : d.dkf; else if (d.dfilt) DFILT = d.dfilt; else if (d.dsort) DSORT = d.dsort; else if (d.wpn) LOAD.weapon = d.wpn; else if (d.sidearm) LOAD.sidearm = d.sidearm; else if (d.kit) LOAD.kit = d.kit; else if (d.anti) LOAD.anti = d.anti; else if (d.ord) LOAD.ord = d.ord; else if (d.ch) LOAD.chassis = d.ch; else if (d.paint) LOAD.paint = d.paint; else if (d.doc) LOAD.doctrine = d.doc; else if (d.pas) LOAD.passive = d.pas; else if (d.tag) { const t = LOAD.tags[DF()] || (LOAD.tags[DF()] = {}); t[d.tag] = t[d.tag] === "a" ? "b" : t[d.tag] === "b" ? "" : "a"; }
   { const s = d.wpn ? "wpn" : d.sidearm ? "sidearm" : d.ord ? "ord" : d.kit ? "kit" : d.anti ? "anti" : d.tslot ? d.tslot.split(":")[0] : d.tbuild != null || d.ch ? "x" : ""; if (s) { snd("selector", { pitch: .8 + Math.random() * .3 }); if (d.wpn || d.sidearm || d.anti || d.tslot) snd("reload", { gain: .5, pitch: 1.2 }); GARAGE.pulse(s); } }
+  if (LSLOT && !LPIN && (d.wpn || d.sidearm || d.ord || d.kit || d.anti || d.ch || d.tslot)) loClose();
   LOAD.passive = pasOf(LOAD.side); saveLoad(); buildSetup(); bayFrame(); kitOut(); });
 function bayFrame() { let x = 0; for (const el of document.querySelectorAll("#m-main [data-occ]")) { const r = el.getBoundingClientRect(); if (r.width && r.height) x = Math.max(x, r.right); } GARAGE.frame((x + innerWidth) / 2 / innerWidth); }
 addEventListener("resize", bayFrame); setTimeout(bayFrame, 300);
-{ let ft = 0; $("setup").addEventListener("mouseover", (e) => { const b = e.target.closest && e.target.closest("[data-gfocus], [data-tslot]"); if (!b) return; clearTimeout(ft); GARAGE.focus(b.dataset.gfocus || b.dataset.tslot.split(":")[0]); });
-  $("setup").addEventListener("mouseout", (e) => { const b = e.target.closest && e.target.closest("[data-gfocus], [data-tslot]"); if (!b || (e.relatedTarget && b.contains(e.relatedTarget))) return; clearTimeout(ft); ft = setTimeout(() => GARAGE.focus(null), 900); }); }
-$("setup").addEventListener("keydown", (e) => { if (e.key === "Enter" && /^lname-/.test(e.target.id)) { e.preventDefault(); const b = $("setup").querySelector(`[data-lsave="${e.target.id.slice(6)}"]`); if (b) b.click(); return; } if (e.key === "Enter" && e.target.id === "dk-name") { e.preventDefault(); const b = $("setup").querySelector("[data-dsave]"); if (b) b.click(); } else if (e.key === "Escape" && DPOP) { DPOP = ""; buildSetup(); } });
+{ let pt = 0; $("setup").addEventListener("mouseover", (e) => { const b = e.target.closest && e.target.closest(".lo-item[data-prev]"); if (!b) return; const [sl, k] = b.dataset.prev.split(":");
+    if (LHOV && LHOV.sl === sl && LHOV.k === k) return; LHOV = { sl, k }; GARAGE.focus(camPart(sl)); const ins = $("lo-insp"); if (ins) { ins.hidden = false; ins.innerHTML = inspHtml(sl, k); } clearTimeout(pt); pt = setTimeout(() => { if (LHOV && LHOV.k === k) preview(sl, k); }, 90); });
+  $("setup").addEventListener("mouseout", (e) => { const dr = e.target.closest && e.target.closest(".lo-items"); if (!dr || (e.relatedTarget && dr.contains(e.relatedTarget))) return; clearTimeout(pt); LHOV = null; prevEnd(true); const ins = $("lo-insp"); if (ins && LSLOT) ins.innerHTML = inspHtml(LSLOT, slotGet(LSLOT)); }); }
+$("setup").addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("lo-slot")) { e.preventDefault(); e.target.click(); return; } if (e.key === "Enter" && /^lname-/.test(e.target.id)) { e.preventDefault(); const b = $("setup").querySelector(`[data-lsave="${e.target.id.slice(6)}"]`); if (b) b.click(); return; } if (e.key === "Enter" && e.target.id === "dk-name") { e.preventDefault(); const b = $("setup").querySelector("[data-dsave]"); if (b) b.click(); } else if (e.key === "Escape" && DPOP) { DPOP = ""; buildSetup(); } });
 // dragging cards between the collection and the deck
 { const S = $("setup"); let dragId = null;
   S.addEventListener("dragstart", (e) => { const c = e.target.closest && e.target.closest("[data-card]"); if (!c || c.getAttribute("draggable") !== "true") return; dragId = c.dataset.card; e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", dragId); } catch (err) {} c.classList.add("drag"); S.classList.add("dragging"); });
@@ -1267,6 +1328,7 @@ $("s-export").onclick = () => { saveLoad(); saveMast(); exportSave(); $("s-saven
 function escStep() { if (setOpen) return false; if (panelOpen) { togglePanel(); return true; }
   if ($("m-moremenu").classList.contains("open")) { morePop(false); return true; }
   if (typeof DPOP !== "undefined" && DPOP) { DPOP = ""; DELARM = -1; buildSetup(); return true; }
+  if (LPOP) { LPOP = ""; buildSetup(); return true; } if (LSLOT) { loClose(); buildSetup(); bayFrame(); return true; }
   if (UI.tab !== "play") { goTab("play"); return true; } return false; }
 addEventListener("keydown", (e) => { if (e.code !== "Escape" || e.repeat || started) return; if (escStep()) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 addEventListener("keydown", (e) => { if (e.code !== "Escape" || e.repeat) return; if (setOpen) { if (performance.now() - setAt > 300) closeSettings(false); } else if (!document.pointerLockElement && (!started || noLock) && !MAP.on) openSettings(); });   // closing with Escape leaves the mouse free: click the field to take it back
