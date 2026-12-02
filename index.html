@@ -637,7 +637,7 @@
   .bi-lv { display: flex; justify-content: space-between; align-items: baseline; } .bi-lv b { font: 700 15px var(--font-display); letter-spacing: .08em; color: var(--accent-directorate); text-transform: uppercase; } .bi-lv span { font-size: 12px; color: var(--text-muted); }
   .bi-xp { height: 6px; border-radius: 3px; background: rgba(148,163,184,.16); overflow: hidden; } .bi-xp i { display: block; height: 100%; background: var(--accent-directorate); }
   .bi-branches { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .bi-br { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 6px; background: var(--bg-card); border: 1px solid var(--border-subtle); }
-  .bi-br.on { border-color: var(--accent-directorate); box-shadow: inset 0 2px 0 var(--accent-directorate); } .bi-br header { display: flex; flex-direction: column; gap: 6px; } .bi-br header b { font: 700 12px/1.2 var(--font-body); color: var(--text-primary); }
+  .bi-br.on { border-color: var(--accent-directorate); box-shadow: inset 0 2px 0 var(--accent-directorate); } .bi-br header { display: flex; flex-direction: column; gap: 6px; } .bi-tag { font-style: normal; font-size: 12px; color: var(--text-muted); margin-top: -4px; } .bi-br header b { font: 700 12px/1.2 var(--font-body); color: var(--text-primary); }
   #start .bi-br button, #start .bi-none { padding: 5px 8px; border-radius: 4px; font: 600 11px var(--font-body); background: rgba(8,10,14,.5); border: 1px solid var(--border-subtle); color: var(--text-primary); }
   #start .bi-br header button.on, #start .bi-none.on { background: var(--accent-directorate); color: #04121a; border-color: var(--accent-directorate); }
   .bi-t { display: flex; flex-direction: column; gap: 3px; padding-top: 6px; border-top: 1px solid var(--border-subtle); color: var(--text-muted); } .bi-t > span { font: 700 10px var(--font-num); } .bi-t em { font-style: normal; font-size: 11px; line-height: 1.35; }
@@ -677,7 +677,7 @@
 </style>
 <script>
   // Every file of the game is asked for with this build number on the end, so a new build is never mixed with old files a browser kept.
-  window.AB_BUILD = "111";
+  window.AB_BUILD = "112";
   (function () { var v = "?v=" + window.AB_BUILD, m = { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" };
     ["battle", "campaign", "editor", "engine", "figure", "game", "garage", "hands", "icons", "loadout", "mapgen", "mechblocks", "net", "parts", "puppet", "titan", "tuning", "meta", "war", "browse"].forEach(function (n) { m["./mf/" + n + ".js"] = "./mf/" + n + ".js" + v; });
     var s = document.createElement("script"); s.type = "importmap"; s.textContent = JSON.stringify({ imports: m }); document.currentScript.after(s); })();
@@ -749,7 +749,7 @@
 <div id="m-fade" style="position:fixed;inset:0;background:#080706;opacity:0;pointer-events:none;z-index:19"></div>
 <div id="start" class="on-play">
   <header id="m-top">
-    <div class="m-brand">AFTERBURN<small>P111</small></div>
+    <div class="m-brand">AFTERBURN<small>P112</small></div>
     <nav id="m-nav">
       <button data-tab="play" class="on">Play</button>
       <button data-tab="loadouts">Loadouts</button>
@@ -888,15 +888,15 @@
   <div class="row"><button id="t-meter">Fill the Titan meter</button><button id="t-copy">Copy settings</button><button id="t-reset">Defaults</button><button id="t-close" class="on">Back to the yard</button></div>
   <p id="t-note" class="lab"></p>
 </div>
-<script src="punch/punch.js?v=111"></script>
-<script src="punch/punch-lab.js?v=111"></script>
-<script src="cb/genbuild.js?v=111"></script>
-<script src="cb/machines.js?v=111"></script>
-<script src="cb/soldiers.js?v=111"></script>
-<script src="cb/cbmechdata.js?v=111"></script>
-<script src="cb/cbmech.js?v=111"></script>
-<script src="cb/cbnature.js?v=111"></script>
-<script src="cb/cbweather.js?v=111"></script>
+<script src="punch/punch.js?v=112"></script>
+<script src="punch/punch-lab.js?v=112"></script>
+<script src="cb/genbuild.js?v=112"></script>
+<script src="cb/machines.js?v=112"></script>
+<script src="cb/soldiers.js?v=112"></script>
+<script src="cb/cbmechdata.js?v=112"></script>
+<script src="cb/cbmech.js?v=112"></script>
+<script src="cb/cbnature.js?v=112"></script>
+<script src="cb/cbweather.js?v=112"></script>
 <script type="module">import "./mf/game.js";</script>
 </body>
 </html>
