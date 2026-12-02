@@ -447,7 +447,7 @@ const drop = (g) => { if (g.cv) { if (g.cv.mfUser === g) g.cv.mfUser = null; g.c
 function findCover(g, at, reach, toward, far, thr) { let best = null, bs = 1e9; for (const c of SOL.covers) { if (c.h > 46 || c.h < 12) continue; const u = c.mfUser; if (u && u !== g && u.s.dead < 0) continue; const cx = c.p.x / U, cz = c.p.z / U, d = Math.hypot(cx - at.x, cz - at.z); if (d > reach) continue;
   if (toward && Math.hypot(cx - toward.x, cz - toward.z) > far - 2.5) continue; if (Math.hypot(cx - thr.x, cz - thr.z) < 5) continue; const sc = d + rnd() * 1.5; if (sc < bs) { bs = sc; best = c; } } return best; }
 /* ---------- drones and mines ---------- */
-/* v4 card numbers (Prototype 92): Field Officers 130, Orbital Recon Pod 150, Arc Lancers reach 45 m */
+/* v4 card numbers (Prototype 93): Field Officers 130, Orbital Recon Pod 150, Arc Lancers reach 45 m */
 patchTable(FACTIONS.machine.units, { officers: { cost: V4.cards.officerCost }, recon: { cost: V4.cards.reconCost } }); patchTable(WPN, { arc: { range: V4.cards.lancerRange }, arc2: { range: V4.cards.lancerRange }, arc3: { range: V4.cards.lancerRange } });
 /* v4 delayed things on the battle clock: a mortar shell lands 1.1 s after its danger ring shows */
 const PEND = []; const pend = (sec, f) => PEND.push({ t: B.time + sec, f }); function stepPend() { for (let i = PEND.length - 1; i >= 0; i--) if (B.time >= PEND[i].t) { const p = PEND[i]; PEND.splice(i, 1); try { p.f(); } catch (e) {} } }
@@ -488,7 +488,7 @@ function stepVeh(v, dt) { if (!v.alive) return; if (v.stun > 0) { v.stun -= dt; 
       else if (isP(t)) { if (rnd() < .3 * clamp(1 - pl.speed / 15, .2, 1) * (pl.grounded ? 1 : .6)) hurtP(t, 14); } else if (t.kind === "titan") B.hooks.hurtTitan(t.ref, 7); else if (t.kind === "veh") damage(t.ref, 16, fu); else if (rnd() < .6) damage(t.ref, 34, fu); }, rocket ? 600 : 300); }
 }
 const NAMES = { you: "your", foe: "their" };
-/* ---------- v4 squad stances (Prototype 92) ----------
+/* ---------- v4 squad stances (Prototype 93) ----------
    Assault: the baseline. Hold: digs in, a quarter less splash, pins wear off twice as fast, takes the nearest blockhouse or
    hall within reach of where it is sent. Flank: routes round the centre lane and runs a sixth faster until it first meets
    the enemy. Overwatch: stops 35 to 60 m short, spreads out, never counts on a point, and pins what it shoots. */

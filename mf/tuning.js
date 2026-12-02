@@ -1,4 +1,4 @@
-/* Tuning v4: the Gemini v4.1 spec, built as a switch for A/B playtesting (Prototype 92).
+/* Tuning v4: the Gemini v4.1 spec, built as a switch for A/B playtesting (Prototype 93).
    Off by default, so the game plays exactly as the baseline. Turn it on with ?tuning=v4 or the button in the Tuning (P)
    panel; ?tuning=base turns it off again. Nothing here is canon until Hayden has played both and picked.
    The numbers are the spec's own (afterburnTacticalUpdateV4_1). Each one is read through V4 where it is used. */

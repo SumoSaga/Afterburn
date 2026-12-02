@@ -243,7 +243,7 @@ function atHit(crit, loud = true) { P.meter = Math.min(100, P.meter + (crit ? 4 
   if (crit) { critT = .3; snd("hitmarker", { pitch: 1.55, gain: 1.1 }); markHit(.2); } }
 /* the soft spots on a mech: the head and cockpit glass up top, and the battery housing on its back */
 function weakHit(t, at, from) { if ((at.y - t.pos.y) / t.h > .78) return true; const fx = -Math.sin(t.yaw), fz = -Math.cos(t.yaw), dx = from.x - t.pos.x, dz = from.z - t.pos.z, l = Math.hypot(dx, dz) || 1; return (dx * fx + dz * fz) / l < -.45; }
-/* ---------- v4 Titan rules (Prototype 92) ----------
+/* ---------- v4 Titan rules (Prototype 93) ----------
    Hardened Systems: once a Titan recovers from a dash lock, a snare root or scrambled optics it has 5 s in which the next
    one lasts half as long, so stuns cannot be chained. Anchor takes 1 s to let go of the ground. Snared or dash-locked legs
    spark blue and amber at the ankles, and a snared Titan shows through walls to the side that snared it for 4 s. */
@@ -262,7 +262,7 @@ function huntStep(dt) { for (const [k, v] of FOOT) { const n = v - 5 * dt; if (n
     let best = null, bd = 110; for (const q of SQUADS) if (!q.dead && !q.veh && !q.hunt && q.side === foe && q.owner === "foe" && q.c) { const d = Math.hypot(q.c.x - pos.x, q.c.z - pos.z); if (d < bd) { bd = d; best = q; } }
     if (best) { best.hunt = true; best.huntOf = k; best.huntT = 25; best.auto = false; best.order = { type: "move", pos: V3(pos.x, 0, pos.z) }; } }
   if (me && !wasHunted) say("You have been loud against their mechs. They are sending troops after you.", 3); wasHunted = me; }
-/* v4 weapon numbers (Prototype 92): swapped in and out with the switch, so the baseline stays as it was */
+/* v4 weapon numbers (Prototype 93): swapped in and out with the switch, so the baseline stays as it was */
 patchTable(PW, { longrifle: { mag: 12 }, carbine: { pin: .8 }, shotgun: { dmg: [16, 4], max: 24 }, revolver: { hs: 2 },
   sniper: { desc: "Full scope (held a third of a second) or a head shot does 135 and puts a pilot down at any range. From the hip or half way up the sights the body shot is 105. One to the body still drops any ordinary trooper. It fires once every second and a half." } });
 const sniperDmg = (w, dm) => (v4() && w === PW.sniper && (P.adsT || 0) < V4.guns.sniperAdsSec ? dm * V4.guns.sniperHip / V4.guns.sniperAds : dm);
@@ -576,7 +576,7 @@ function muzzleAt(side, down, fwd) { return _o.clone().addScaledVector(_r, side)
 // then one Reload beat per remaining round, then the Reload tail; exactly full after its own inserts = the whole ReloadEmpty clip.
 // Never faster from empty than from 1 round (approved per-shell rule): the ReloadEmpty phase is stretched if it would be.
 function tubePlan(tb, need, empty, mag) { const T = { t: 0, got: 0, need, intro: tb.intro, beat: tb.beat, out: tb.out, e: 0, er: 0, eh: 0, full: false };
-  T.total = tb.intro + need * tb.beat + tb.out; const E = tb.empty; if (!empty || !E) return T;
+  T.rate = tb.rate || 1; T.total = tb.intro + need * tb.beat + tb.out; const E = tb.empty; if (!empty || !E) return T;
   const er = Math.min(E.rounds, need), full = er >= need, floor = tb.intro + Math.max(0, mag - 1) * tb.beat + tb.out; let e = E.handoff;
   const rest = full ? E.len - E.handoff : (need - er) * tb.beat + tb.out; if (e + rest < floor) e = floor - rest;
   Object.assign(T, { e, er, eh: E.handoff, full, total: e + rest }); return T; }
@@ -915,7 +915,7 @@ function stepGun(dt) {
   else if (P.tube && P.reload > 0) { const T = P.tube, w = pw(); if (canFire && P.fireCd <= 0 && P.ammo > 0) { P.reload = 0; P.tube = null; fireCarbine(); }
     else { T.t += dt; const done = T.e > 0 ? (T.t < T.e ? Math.floor(T.er * T.t / T.e + 1e-6) : T.er + clamp(Math.floor((T.t - T.e) / T.beat + 1e-6), 0, T.need - T.er)) : clamp(Math.floor((T.t - T.intro) / T.beat), 0, T.need); while (T.got < done) { T.got++; P.ammo = Math.min(w.mag, P.ammo + 1); snd("selector", { gain: .7, pitch: 1.25 }); VM.bump(.6); } P.reload = Math.max(0, T.total - T.t); if (P.reload <= 0) P.tube = null; } }
   else { if (P.reload > 0) { const R = pw().reload, u0 = 1 - P.reload / R; P.reload -= dt * (v4() && gunKind() === "lmg" && P.grounded && K.KeyC && P.crouchLatch ? R / V4.guns.lmgCrouchReload : 1); const u1 = 1 - P.reload / R; if (u0 < .27 && u1 >= .27) VM.bump(-.8); if (u0 < .655 && u1 >= .655) { VM.bump(2.2); snd("selector", { gain: .8, pitch: .8 }); } if (u0 < .87 && u1 >= .87) VM.bump(-1.6); if (P.reload <= 0) P.ammo = pw().mag; }
-    else if ((K.KeyR && P.ammo < pw().mag) || P.ammo <= 0) { const w = pw(); P.tube = null; if (w.tube) { const tb = EMBER.tubeFor(gunKind()) || w.tube, need = w.mag - Math.max(0, P.ammo); P.tube = tubePlan(tb, need, P.ammo <= 0, w.mag); P.reload = P.tube.total; } else P.reload = w.reload; snd("reload"); } else if (canFire && P.fireCd <= 0) fireCarbine(); }
+    else if ((K.KeyR && P.ammo < pw().mag) || P.ammo <= 0) { const w = pw(); P.tube = null; if (w.tube) { const tb = EMBER.tubeFor(gunKind(), w.mag) || w.tube, need = w.mag - Math.max(0, P.ammo); P.tube = tubePlan(tb, need, P.ammo <= 0, w.mag); P.reload = P.tube.total; } else P.reload = w.reload; snd("reload"); } else if (canFire && P.fireCd <= 0) fireCarbine(); }
   const s = hs(), moving = P.grounded && !P.sliding && !t ? Math.min(1, s / 9) : 0; P.bob += dt * (5 + s * .9) * (moving > 0 ? 1 : 0);
   const scoped = SCOPED[gunKind()] && P.ads > .82; VS.visible = !EMBER.tpv && !t && P.dead <= 0 && !P.seq && !MAP.on && started && !scoped; VS.kind = gunKind(); VS.charge = P.weapon === 1 ? P.charge : 0; VS.ads = P.ads; VS.ammo = P.weapon === 1 ? P.atMag : P.ammo; VS.reload = P.weapon === 1 ? (P.atRl > 0 ? clamp(1 - P.atRl / atw().rl, 0, 1) : -1) : P.reload > 0 ? (P.tube ? clamp(P.tube.t / (P.tube.t + P.reload), 0, 1) : clamp(1 - P.reload / pw().reload, 0, 1)) : -1; VS.tube = P.weapon !== 1 && P.reload > 0 && P.tube ? P.tube : null; VS.swap = P.swapT >= 0 ? P.swapT / swapLen() : -1; VS.swapFrom = P.swapFrom; VS.nade = P.nadeT >= 0 ? P.nadeT / NADE : -1; VS.melee = P.meleeT >= 0 ? P.meleeT / KNIFE : -1; VS.kit = P.kitT >= 0 ? P.kitT / KITU : -1; VS.kitKind = LOAD.kit; VS.cook = P.nadeT >= 0 && !!P.nadeHold; VS.nadeLen = NADE; VS.kitLen = KITU; VS.knifeLen = KNIFE; VS.ord = LOAD.ord;
   VS.speed = s; VS.grounded = P.grounded; VS.vy = P.vel.y; VS.vy0 = P.vyWas || 0; P.vyWas = P.vel.y; VS.sliding = P.sliding; VS.mantle = !!P.mantle; VS.roll = P.roll; VS.dip = P.dip; VS.yaw = P.yaw; VS.pitch = P.pitch; VS.firing = mouseDown || P.fireCd > -.25; if (EMBER.step(dt, VS, P)) VS.visible = false; VM.step(dt, VS);
