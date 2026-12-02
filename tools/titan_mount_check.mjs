@@ -23,7 +23,7 @@ for (const cls of ["light", "medium", "heavy"]) {
   const runs = [{ tag: "current", lo: CUR[cls], current: true }, ...SETS[cls].map((lo, i) => ({ tag: "new" + i, lo, current: false }))];
   for (const run of runs) for (const view of ["34", "side"]) {
     const info = await p.evaluate(async ({ cls, run, view }) => { const T = window.TMC, { THREE, scene, cam } = T;
-      for (const o of [...scene.children]) if (o.userData.tmc) o.removeFromParent();
+      for (const o of [...scene.children]) { if (o.userData.tmc) o.removeFromParent(); else if (!o.isLight && o !== window._ground) o.visible = false; }
       if (!window._ground) { const g = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new THREE.MeshToonMaterial({ color: "#6f6656" })); g.receiveShadow = true; scene.add(g); window._ground = g; }
       const L = run.lo, { r, info } = await T.build(cls, L, { current: run.current, emount: L.em, blade: !!L.blade });
       if (L.blade && !run.current) { /* hilt over the right shoulder, on the back plate */ }
@@ -31,11 +31,11 @@ for (const cls of ["light", "medium", "heavy"]) {
       const box = new THREE.Box3().setFromObject(r.root), c = box.getCenter(new THREE.Vector3()), h = box.max.y - box.min.y;
       const dir = view === "side" ? new THREE.Vector3(1, .08, 0) : new THREE.Vector3(.75, .3, -1); dir.normalize();
       cam.fov = 30; cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); const dist = h * 2.15;
-      cam.position.copy(c).addScaledVector(dir, dist); cam.lookAt(c); cam.updateMatrixWorld();
+      cam.position.copy(c).addScaledVector(dir, dist); cam.lookAt(c); cam.updateMatrixWorld(); window._dbg = { c: c.toArray(), h, cam: cam.position.toArray(), n: scene.children.length };
       for (let i = 0; i < 4; i++) T.render(i * .1, .1); await new Promise((res) => requestAnimationFrame(res)); T.render(.5, .1);
-      info.height_m = h / T.U; return info; }, { cls, run, view });
+      info.height_m = h / T.U; info.dbg = window._dbg; return info; }, { cls, run, view });
     const f = path.join(OUT, `onbody_${cls}_${run.tag}_${view}.png`); await p.screenshot({ path: f }); shots[`${cls}_${run.tag}_${view}`] = f; if (view === "34") shots[`${cls}_${run.tag}_info`] = info;
-    console.log("SHOT", cls, run.tag, view, info.height_m.toFixed(2));
+    console.log("SHOT", cls, run.tag, view, info.height_m.toFixed(2), JSON.stringify(info.dbg));
   }
 }
 fs.writeFileSync(path.join(OUT, "onbody.json"), JSON.stringify(shots, null, 1));

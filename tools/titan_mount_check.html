@@ -7,7 +7,9 @@
 /* Titan arsenal mount check (2026-12-02): the game's own block Titans from makeRig, posed standing, with the new
    arsenal blockout GLBs swapped onto the game's own hardpoint joints, drawn through the game's pixel pass.
    Item GLBs are in studs (Blender, front -Y); they are hung at S metres per stud. Served by tools/titan_mount_check.mjs. */
-import { THREE, U, scene, cam, render, renderer, grad } from "../mf/engine.js";
+import { THREE, U, scene, cam, render, renderer, grad, sun, hemi } from "../mf/engine.js";
+/* review light: a clear midday, whatever planet the engine picked from local storage */
+sun.color.set("#fff1dc"); sun.intensity = 2.6; hemi.color.set("#cfd8e8"); hemi.groundColor.set("#5a4a3a"); hemi.intensity = 1.4;
 import { makeRig } from "../mf/titan.js";
 import { MECH_BLOCKS } from "../mf/mechblocks.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
