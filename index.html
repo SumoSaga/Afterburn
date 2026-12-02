@@ -483,6 +483,35 @@
   #start .lo-armlink { border: 0; background: none; color: var(--accent-directorate); font-size: 11px; padding: 0 0 0 6px; } #start .lo-armlink:hover { text-decoration: underline; background: none; }
   #secban .scrapline { display: block; margin-top: 6px; font-style: normal; font-size: 13px; color: #8fe0f0; letter-spacing: .04em; }
   /* Warbond and Daily Orders (Prototype 109) */
+  /* Galactic War (Prototype 110) */
+  .m-col.war { width: 760px; max-width: calc(100% - 2 * var(--gutter)); }
+  #m-war .m-sub { margin: 0; } .wf-lead { margin: 0; color: var(--text-primary); font-size: 14px; }
+  .wf-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #start .wf-side { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px; border: 1px solid var(--border-subtle); border-radius: 6px; background: var(--bg-card); text-align: left; cursor: pointer; }
+  #start .wf-side b { font: 700 17px/1.1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; } .wf-side.militia b { color: #e07a32; } .wf-side.machine b { color: #4fc9dc; }
+  #start .wf-side span, #start .wf-side small { color: var(--text-muted); font-size: 12px; } #start .wf-side em { font-style: normal; font-size: 12px; color: #f2c46a; border: 1px solid rgba(242,196,106,.45); border-radius: 3px; padding: 3px 6px; }
+  #start .wf-side.on { border-color: var(--accent-primary); box-shadow: inset 0 0 0 1px var(--accent-primary); } #start .wf-side:disabled { opacity: .45; cursor: default; }
+  .wf-you { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; } .wf-chip { font: 700 12px/1 var(--font-display); letter-spacing: .1em; text-transform: uppercase; padding: 5px 8px; border-radius: 3px; }
+  .wf-chip.militia { background: rgba(224,122,50,.18); color: #e07a32; } .wf-chip.machine { background: rgba(79,201,220,.16); color: #4fc9dc; }
+  .wf-map { width: 100%; height: auto; background: rgba(10,9,8,.55); border: 1px solid var(--border-subtle); border-radius: 6px; }
+  .wf-map .lanes line { stroke: #5a4630; stroke-width: .4; } .wf-map .lanes line.hot { stroke: #f2c46a; stroke-dasharray: 1.2 .8; }
+  .wf-map .wn { cursor: default; } .wf-map .wn.front { cursor: pointer; } .wf-map .wn circle { stroke-width: .5; } .wf-map text { font: 600 2px var(--font-display); fill: #d9d2c2; text-anchor: middle; letter-spacing: .05em; }
+  .wf-map text.pc { font: 500 1.8px var(--font-num); fill: #f2c46a; } .wf-map .ring { fill: none; stroke: #f2c46a; stroke-width: .3; animation: wfring 1.8s ease-in-out infinite; } .wf-map .sel .ring { stroke-width: .8; }
+  @keyframes wfring { 50% { opacity: .35; } }
+  #m-war[hidden], #m-modes[hidden], #m-fieldcard[hidden] { display: none !important; }
+  .wf-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  #start .wf { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border-subtle); border-radius: 6px; background: var(--bg-card); text-align: left; cursor: pointer; color: var(--text-primary); }
+  #start .wf.on { border-color: var(--accent-primary); box-shadow: inset 0 0 0 1px var(--accent-primary); } .wf-h { display: flex; justify-content: space-between; } .wf-h b { font: 700 14px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; } .wf-h span, .wf-s, .wf-r { font-size: 12px; color: var(--text-muted); }
+  .wf-r { display: flex; gap: 12px; } .wf-t { display: flex; flex-wrap: wrap; gap: 4px; } .wt { font-size: 11px; padding: 2px 6px; border: 1px solid var(--border-subtle); border-radius: 3px; color: var(--text-muted); } .wt.red { color: #ff7a5a; border-color: rgba(255,122,90,.5); } .wt.gold { color: #f2c46a; border-color: rgba(242,196,106,.5); }
+  .wf-bar { position: relative; height: 16px; background: #4fc9dc; border-radius: 3px; overflow: hidden; } .wf-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #e07a32; }
+  .wf-bar b { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(45deg, rgba(0,0,0,.35) 0 3px, transparent 3px 6px); } .wf-bar u { position: absolute; top: 0; bottom: 0; width: 1px; background: #fff; }
+  .wf-bar em { position: absolute; left: 6px; top: 1px; font: 600 11px/14px var(--font-num); font-style: normal; color: #1a140e; } .wf-bar em.r { left: auto; right: 6px; }
+  .wf-d { font-size: 12px; color: var(--text-muted); line-height: 1.5; padding: 10px; border: 1px solid var(--border-subtle); border-radius: 6px; } .wf-d b { color: var(--text-primary); font-family: var(--font-display); letter-spacing: .06em; text-transform: uppercase; } .wf-d i { color: #c9a27a; }
+  .wf-recap, .wf-over, .wf-search { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid rgba(242,196,106,.45); border-radius: 6px; background: rgba(242,196,106,.07); font-size: 13px; }
+  .wf-recap b, .wf-over b, .wf-search b { font: 700 13px/1.2 var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: #f2c46a; } .wf-recap button, .wf-search button { align-self: flex-start; margin-top: 4px; }
+  .wf-search i { display: block; height: 3px; background: #f2c46a; transform-origin: left; animation: wfbar linear forwards; } @keyframes wfbar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  .wf-chron summary { cursor: pointer; font: 600 12px var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); } .wf-chron p { font-size: 12px; margin: 6px 0; }
+  .wf-test { align-items: center; opacity: .8; } #secban .warline { display: block; font-style: normal; color: #f2c46a; margin-top: 4px; font-size: 13px; }
   .ar-col.wide { width: 760px; max-width: calc(100% - 2 * var(--gutter)); }
   .m-badge { display: inline-block; min-width: 16px; margin-left: 6px; padding: 2px 5px; border-radius: 8px; background: var(--accent-primary); color: #1a1205; font: 700 11px/1 var(--font-num); text-align: center; vertical-align: 2px; }
   .wb-head { display: flex; justify-content: space-between; align-items: flex-end; } .wb-head h3 { margin: 4px 0 0; font: 700 20px var(--font-display); letter-spacing: .08em; text-transform: uppercase; }
@@ -639,9 +668,9 @@
 </style>
 <script>
   // Every file of the game is asked for with this build number on the end, so a new build is never mixed with old files a browser kept.
-  window.AB_BUILD = "109";
+  window.AB_BUILD = "110";
   (function () { var v = "?v=" + window.AB_BUILD, m = { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" };
-    ["battle", "campaign", "editor", "engine", "figure", "game", "garage", "hands", "icons", "loadout", "mapgen", "mechblocks", "net", "parts", "puppet", "titan", "tuning", "meta"].forEach(function (n) { m["./mf/" + n + ".js"] = "./mf/" + n + ".js" + v; });
+    ["battle", "campaign", "editor", "engine", "figure", "game", "garage", "hands", "icons", "loadout", "mapgen", "mechblocks", "net", "parts", "puppet", "titan", "tuning", "meta", "war"].forEach(function (n) { m["./mf/" + n + ".js"] = "./mf/" + n + ".js" + v; });
     var s = document.createElement("script"); s.type = "importmap"; s.textContent = JSON.stringify({ imports: m }); document.currentScript.after(s); })();
 </script>
 </head>
@@ -711,7 +740,7 @@
 <div id="m-fade" style="position:fixed;inset:0;background:#080706;opacity:0;pointer-events:none;z-index:19"></div>
 <div id="start" class="on-play">
   <header id="m-top">
-    <div class="m-brand">AFTERBURN<small>P109</small></div>
+    <div class="m-brand">AFTERBURN<small>P110</small></div>
     <nav id="m-nav">
       <button data-tab="play" class="on">Play</button>
       <button data-tab="loadouts">Loadouts</button>
@@ -734,12 +763,13 @@
     <section data-pane="play">
       <div class="m-col">
         <div class="m-card">
-          <div class="m-seg" id="m-mode"><button data-mode="solo" class="on">Solo vs AI</button><button data-mode="lobby">Private Lobby</button></div>
+          <div class="m-seg" id="m-mode"><button data-mode="solo" class="on">Solo vs AI</button><button data-mode="lobby">Private Lobby</button><button data-mode="war">Galactic War</button></div>
           <div class="m-sides" id="m-modes">
             <button class="m-side" data-role="a"><i><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-3 4 3 4H5"/></svg></i><b>Attack</b><span>Push through every sector and take the citadel.</span></button>
             <button class="m-side" data-role="d"><i><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></i><b>Defend</b><span>Fall back a sector at a time and run them out of tickets.</span></button>
           </div>
         </div>
+        <div class="m-card" id="m-war" hidden></div>
         <div class="m-card" id="m-lobby">
           <div class="m-lobhead"><span class="m-lab">Room</span><span id="m-room" class="m-code">—</span><button id="m-copy" class="m-mini" disabled>Copy</button><button id="mp-team" class="m-mini" hidden>Swap side</button></div>
           <div class="m-lobrow"><input id="mp-name" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false"><button id="mp-host" class="m-mini">Host</button><input id="mp-code" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false"><button id="mp-join" class="m-mini">Join</button></div>
@@ -747,7 +777,7 @@
           <div id="mp-roster" class="m-seats"></div>
           <div id="m-mismatch" class="m-warn" hidden></div>
         </div>
-        <div class="m-card">
+        <div class="m-card" id="m-fieldcard">
           <div class="m-cardhead"><span class="m-lab">Battlefield &amp; scale</span><span id="map-now" class="m-sub"></span></div>
           <div class="m-seg" id="m-size"><button data-size="s">1v1 <em>3 sectors</em></button><button data-size="m">2v2 <em>4 sectors</em></button><button data-size="l">3v3 <em>4 sectors</em></button></div>
           <div class="m-maps" id="presets">
@@ -845,15 +875,15 @@
   <div class="row"><button id="t-meter">Fill the Titan meter</button><button id="t-copy">Copy settings</button><button id="t-reset">Defaults</button><button id="t-close" class="on">Back to the yard</button></div>
   <p id="t-note" class="lab"></p>
 </div>
-<script src="punch/punch.js?v=109"></script>
-<script src="punch/punch-lab.js?v=109"></script>
-<script src="cb/genbuild.js?v=109"></script>
-<script src="cb/machines.js?v=109"></script>
-<script src="cb/soldiers.js?v=109"></script>
-<script src="cb/cbmechdata.js?v=109"></script>
-<script src="cb/cbmech.js?v=109"></script>
-<script src="cb/cbnature.js?v=109"></script>
-<script src="cb/cbweather.js?v=109"></script>
+<script src="punch/punch.js?v=110"></script>
+<script src="punch/punch-lab.js?v=110"></script>
+<script src="cb/genbuild.js?v=110"></script>
+<script src="cb/machines.js?v=110"></script>
+<script src="cb/soldiers.js?v=110"></script>
+<script src="cb/cbmechdata.js?v=110"></script>
+<script src="cb/cbmech.js?v=110"></script>
+<script src="cb/cbnature.js?v=110"></script>
+<script src="cb/cbweather.js?v=110"></script>
 <script type="module">import "./mf/game.js";</script>
 </body>
 </html>

@@ -153,10 +153,12 @@ export const claimable = () => META.orders.list.filter((o) => o.done).length + [
 /* ---------- end of a match ----------
    Scrap (draft numbers: 60 for finishing, 40 more for a win, 10 a sector), Warbond XP (100, 60, 20 a sector, doubled by the
    boost) and order progress from the match stats: caps, battPull, battIn, deploys, titans. */
-export function matchEnd({ win = false, sectors = 0, stats = {}, now = Date.now() } = {}) { refreshOrders(now);
+// bonus: a share on top of Scrap and Warbond XP, from the Galactic War (urgent reinforcements +0.25, a Sundered world +0.25 Scrap). Rewards only, never combat.
+export function matchEnd({ win = false, sectors = 0, stats = {}, now = Date.now(), bonus = 0, scrapBonus = 0 } = {}) { refreshOrders(now);
   const parts = [{ what: "Match finished", n: REWARD.finish }]; if (win) parts.push({ what: "Victory", n: REWARD.win }); if (sectors > 0) parts.push({ what: `${sectors} sector${sectors > 1 ? "s" : ""}`, n: sectors * REWARD.perSector });
+  const base = parts.reduce((t, p) => t + p.n, 0); if (bonus + scrapBonus > 0) parts.push({ what: "War bonus", n: Math.round(base * (bonus + scrapBonus)) });
   const total = parts.reduce((t, p) => t + p.n, 0); META.scrap += total; META.matches++;
-  const xp = addWbXP(WB_XP.finish + (win ? WB_XP.win : 0) + sectors * WB_XP.perSector, now);
+  const xp = addWbXP(Math.round((WB_XP.finish + (win ? WB_XP.win : 0) + sectors * WB_XP.perSector) * (1 + bonus)), now);
   const st = { ...stats, matches: 1, wins: win ? 1 : 0, sectors }, done = [];
   for (const o of META.orders.list) { if (o.done) continue; const t = orderTpl(o); o.prog = Math.min(t.goal, o.prog + (st[t.stat] || 0)); if (o.prog >= t.goal) { o.done = true; done.push(t.text); } }
   saveMeta(); return { parts, total, xp, done, boosted: boostOn(now) }; }
