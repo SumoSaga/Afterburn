@@ -16,11 +16,11 @@ export const TYPES = {
   fortress: { name: "Fortress World", kind: "works", perk: "When you defend, two auto-turrets are already standing at the first sector's points." },
   colony: { name: "Colony Hub", kind: "farm", perk: tk(50) + " more tickets when you attack." },
   tech: { name: "Tech Enclave", kind: "town", perk: "Your mech's core starts every battle a quarter charged." } };
-const LAYOUT = [   // id, name, type, x, y on the map (0 to 100), lanes
+export const LAYOUT = [   // id, name, type, x, y on the map (0 to 100), lanes
   ["aegis", "Aegis Prime", "capital", 7, 50, ["astra", "helios"]], ["astra", "Port Astra", "shipyard", 27, 22, ["aegis", "vulcan", "aether"]], ["helios", "Helios Refinery", "supply", 27, 78, ["aegis", "vulcan", "prometheus"]],
   ["vulcan", "Vulcan-4", "foundry", 50, 50, ["astra", "helios", "aether", "prometheus"]], ["aether", "Aether Array", "comms", 51, 13, ["astra", "vulcan", "bastion9"]], ["prometheus", "Prometheus Station", "tech", 51, 87, ["helios", "vulcan", "veridian"]],
   ["bastion9", "Bastion-9", "fortress", 74, 24, ["aether", "haven"]], ["veridian", "Veridian Colony", "colony", 74, 76, ["prometheus", "haven"]], ["haven", "Haven Outpost", "capital", 93, 50, ["bastion9", "veridian"]]];
-const WX = { aegis: "day", astra: "overcast", helios: "fog", vulcan: "storm", aether: "snow", prometheus: "rain", bastion9: "overcast", veridian: "day", haven: "clear" };   // each world has its own weather, and a battle there is fought in it
+export const WX = { aegis: "day", astra: "overcast", helios: "fog", vulcan: "storm", aether: "snow", prometheus: "rain", bastion9: "overcast", veridian: "day", haven: "clear" };   // each world has its own weather, and a battle there is fought in it
 const START = { machine: ["aegis", "astra", "helios"], militia: ["haven", "bastion9", "veridian"] }, CAPITAL = { machine: "aegis", militia: "haven" };
 export const CARDS = {
   garrison: { name: "Garrison Reinforcements", desc: tk(60) + " more tickets when you attack, or 150 more Command Points when you defend." },
