@@ -9,7 +9,7 @@
 import { THREE, U, clamp, lerp, charMat, grad } from "./engine.js";
 import { loadModel, puppet as wear } from "./puppet.js";
 import { MECH_BLOCKS } from "./mechblocks.js";
-import { TARSENAL, fitArsenal, stepArsenal, recoilGun } from "./tarsenal.js";   // the new arsenal models, behind ?tarsenal
+import { fitArsenal, stepArsenal, recoilGun } from "./tarsenal.js";   // the Titan arsenal models (Prototype 113)
 import { build as build0, box as B, hull as H, drum as C, loft as Lf, ball as Bl } from "./parts.js";
 
 const SCHEMES = {
@@ -250,7 +250,7 @@ function makeRig0(team, o) {
     wreck() { root.traverse((o) => { if (!o.isMesh) return; if (o.material === charMat) { o.material = husk; } else o.visible = false; }); rig.pose(.5, { kneel: 1, limp: true, hatch: .7 }); },
   };
   if (MODEL) puppet(rig, { legs, armR, armL, bladeBack, bladeHand, gun, team });
-  if (TARSENAL && !MODEL) fitArsenal(rig, { team, lo: o.lo || {}, dims: { A2, L2 } });
+  if (!MODEL) fitArsenal(rig, { team, lo: o.lo || {}, dims: { A2, L2 } });
   rig.pose(.016, {});
   return rig;
 }

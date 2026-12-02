@@ -1,4 +1,4 @@
-// Titan arsenal animation check: serves the repo, drives tools/titan_anim_check.html (?tarsenal) in headless Chromium,
+// Titan arsenal animation check: serves the repo, drives tools/titan_anim_check.html in headless Chromium,
 // runs each loadout through equip, three shots, Q, a reload and E, gates the arms (no joint turns more than 20 deg in a
 // frame) and screenshots the beats.   node tools/titan_anim_check.mjs <outDir> [cls]
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module";
@@ -17,7 +17,7 @@ const BEATS = [[20, "equip"], [31, "shot"], [33, "kick"], [40, "recover"], [90, 
 const b = await chromium.launch({ executablePath: process.env.CHROME_EXE || undefined, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const p = await b.newPage({ viewport: { width: 520, height: 600 } });
 p.on("pageerror", (e) => console.log("PAGEERR", e.message)); p.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") console.log("CONSOLE", m.text()); });
-await p.goto(`http://localhost:${srv.address().port}/tools/titan_anim_check.html?tarsenal`); await p.waitForFunction(() => window.TAC_READY, null, { timeout: 90000 });
+await p.goto(`http://localhost:${srv.address().port}/tools/titan_anim_check.html`); await p.waitForFunction(() => window.TAC_READY, null, { timeout: 90000 });
 const report = {}; let fail = 0;
 for (const cls of ONLY ? [ONLY] : ["light", "medium", "heavy"]) for (const lo of SETS[cls]) {
   const tag = `${cls}_${lo.prim}`, su = await p.evaluate(({ cls, lo }) => window.TAC.setup(cls, lo), { cls, lo });

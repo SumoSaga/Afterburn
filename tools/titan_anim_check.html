@@ -4,7 +4,7 @@
 <script src="../cb/genbuild.js"></script><script src="../cb/machines.js"></script><script src="../cb/soldiers.js"></script><script src="../cb/cbmechdata.js"></script><script src="../cb/cbmech.js"></script><script src="../cb/cbnature.js"></script><script src="../cb/cbweather.js"></script>
 <script type="module">
 /* Titan arsenal animation check (2026-12-02): the game's own block Titan from makeRig with the new arsenal fitted by
-   mf/tarsenal.js (?tarsenal), driven through the same state the game sends (recoil, reload, rk, ecd) at 30 fps.
+   mf/tarsenal.js, driven through the same state the game sends (recoil, reload, rk, ecd) at 30 fps.
    Records every arm joint's local turn per frame (the gate: 20 deg) and lets the driver screenshot chosen frames. */
 import { THREE, U, scene, cam, render, renderer, grad, sun, hemi } from "../mf/engine.js";
 import { makeRig } from "../mf/titan.js";

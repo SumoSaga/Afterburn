@@ -3,12 +3,11 @@
    tools/blender/run_titan_arsenal.py in the afterburn-roblox repo) carrying its own clips: the parts move
    (mags, bolts, barrels, doors, prongs), the walker's body does the rest. This file hangs the models on
    makeRig's own joints, plays their clips from the walker's state and gives the gun a spring recoil.
-   Off unless ?tarsenal is in the address (Hayden reviews it first); the built gun and pods stay the default.
+   On for every Titan since Prototype 113 (Hayden, 2026-12-02: ship it, no switch). The built gun and pods only show if a model fails to load.
    Models are in studs (Blender, front -Y; glTF front +Z) and hang at S metres a stud. */
 import { THREE, grad } from "./engine.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-export const TARSENAL = new URLSearchParams(location.search).has("tarsenal");
 const S = .45, FPS = 30;
 const FILE = { prim: "TitanWpn_", q: "TitanOrd_", e: "TitanDef_" };
 const KEYS = { prim: ["rail", "flak", "arcrep", "auto", "tracker", "splitter", "slag", "vulcan", "howitzer"],
@@ -25,8 +24,8 @@ const GUNK = { rail: 1.4, flak: 1.6, arcrep: .45, auto: 1, tracker: 1.3, splitte
 const CLS = { rail: "light", flak: "light", arcrep: "light", auto: "medium", tracker: "medium", splitter: "medium", slag: "heavy", vulcan: "heavy", howitzer: "heavy" };
 
 const GL = new Map();
-if (TARSENAL) { const L = new GLTFLoader(), names = [...KEYS.prim.map((k) => FILE.prim + k), ...KEYS.q.map((k) => FILE.q + k), ...KEYS.e.map((k) => FILE.e + k), "TitanKit_coax"];
-  await Promise.all(names.map((n) => L.loadAsync(new URL("../models/titan/" + n + ".glb", import.meta.url).href).then((g) => GL.set(n, g)).catch((e) => console.warn("tarsenal: no", n, e.message)))); }
+{ const L = new GLTFLoader(), names = [...KEYS.prim.map((k) => FILE.prim + k), ...KEYS.q.map((k) => FILE.q + k), ...KEYS.e.map((k) => FILE.e + k), "TitanKit_coax"];
+  await Promise.all(names.map((n) => L.loadAsync(new URL("../models/titan/" + n + ".glb?v=" + (globalThis.AB_BUILD || ""), import.meta.url).href).then((g) => GL.set(n, g)).catch((e) => console.warn("tarsenal: no", n, e.message)))); }
 
 /* the game's masked toon, so the pixel pass outlines and bands the models like the blocks; the foe's paint is the palette row
    16 pixels below the player's, so a foe's copy only moves its texture down */
