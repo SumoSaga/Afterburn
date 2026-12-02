@@ -482,6 +482,28 @@
   .ar-row { display: flex; gap: 6px; margin-top: 6px; } .ar-row .ar-btn { flex: 1; } .ar-note { margin: 0; font-size: 12px; color: var(--state-positive); } .m-sub.warn { color: #FCD34D; }
   #start .lo-armlink { border: 0; background: none; color: var(--accent-directorate); font-size: 11px; padding: 0 0 0 6px; } #start .lo-armlink:hover { text-decoration: underline; background: none; }
   #secban .scrapline { display: block; margin-top: 6px; font-style: normal; font-size: 13px; color: #8fe0f0; letter-spacing: .04em; }
+  /* Warbond and Daily Orders (Prototype 109) */
+  .ar-col.wide { width: 760px; max-width: calc(100% - 2 * var(--gutter)); }
+  .m-badge { display: inline-block; min-width: 16px; margin-left: 6px; padding: 2px 5px; border-radius: 8px; background: var(--accent-primary); color: #1a1205; font: 700 11px/1 var(--font-num); text-align: center; vertical-align: 2px; }
+  .wb-head { display: flex; justify-content: space-between; align-items: flex-end; } .wb-head h3 { margin: 4px 0 0; font: 700 20px var(--font-display); letter-spacing: .08em; text-transform: uppercase; }
+  .wb-tier b { font: 700 30px/1 var(--font-num); color: var(--accent-primary); } .wb-tier span { color: var(--text-muted); font: 600 14px var(--font-num); margin-left: 4px; }
+  .wb-prog { display: flex; align-items: center; gap: 10px; } .wb-prog .n { font: 600 12px var(--font-num); color: var(--text-muted); white-space: nowrap; }
+  .wb-bar, .od-bar { flex: 1; height: 8px; border-radius: 4px; background: rgba(148,163,184,.15); overflow: hidden; } .wb-bar div { height: 100%; background: linear-gradient(90deg, var(--accent-directorate), var(--accent-primary)); } .od-bar div { height: 100%; background: var(--accent-directorate); } .od.done .od-bar div { background: var(--state-positive); }
+  .wb-boost { font-style: normal; font: 700 11px var(--font-num); color: #1a1205; background: var(--accent-primary); padding: 2px 6px; border-radius: 3px; }
+  .wb-pages { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .wb-pages .m-seg { width: 260px; }
+  .wb-row { display: flex; flex-direction: column; gap: 6px; } .wb-lab { font: 600 11px var(--font-body); letter-spacing: .12em; text-transform: uppercase; } .wb-lab.free { color: var(--accent-directorate); } .wb-lab.paid { color: var(--accent-primary); }
+  #start .wb-lab .m-link { margin: 0 0 0 8px; font-size: 11px; letter-spacing: .04em; text-transform: none; }
+  .wb-tiles { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
+  .wb-t { position: relative; height: 88px; border-radius: 5px; background: var(--bg-card); border: 1px solid var(--border-subtle); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 5px 3px; box-sizing: border-box; }
+  .wb-t.free { border-top: 2px solid rgba(56,189,248,.6); } .wb-t.paid { border-top: 2px solid rgba(245,158,11,.6); } .wb-t.far { opacity: .45; } .wb-t.can { box-shadow: inset 0 0 0 1px var(--accent-primary); } .wb-t.got { background: rgba(34,197,94,.08); }
+  .wb-t i { font: 700 10px var(--font-num); font-style: normal; color: var(--text-muted); } .wb-sw { width: 28px; height: 22px; border-radius: 3px; border: 1px solid rgba(255,255,255,.2); }
+  .wb-ic { font: 700 11px/22px var(--font-num); color: var(--accent-directorate); height: 22px; } .wb-ic.it { color: var(--text-primary); font: 600 9px/22px var(--font-body); letter-spacing: .06em; text-transform: uppercase; }
+  .wb-t u { text-decoration: none; margin-top: auto; font-size: 12px; color: var(--state-positive); } .wb-t u.lk { font: 600 9px var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--accent-primary); }
+  #start .wb-t button { margin-top: auto; width: 100%; padding: 4px 0; border: 0; border-radius: 3px; background: var(--accent-primary); color: #1a1205; font: 700 10px var(--font-display); letter-spacing: .08em; text-transform: uppercase; }
+  .od-head { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; } .od-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .od { padding: 10px; border-radius: 6px; background: var(--bg-card); border: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 6px; } .od.done { border-color: rgba(34,197,94,.55); }
+  .od-top b { display: block; font: 600 13px/1.25 var(--font-body); } .od-top span { font: 600 11px var(--font-num); color: var(--text-muted); }
+  .od-foot { display: flex; align-items: center; gap: 6px; } .od-foot .n { font: 600 12px var(--font-num); } .od-foot em { font-style: normal; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #FCD34D; } #start .od-foot .ar-btn { margin-left: auto; padding: 5px 9px; font-size: 11px; }
   /* LOADOUTS: sub-header strip, 360px slot column, 320px drawer, 300px inspector */
   #setup > section[data-pane="loadouts"] { position: absolute; inset: 0; pointer-events: none !important; }
   #setup > section[data-pane="loadouts"] > * { pointer-events: auto; }
@@ -617,7 +639,7 @@
 </style>
 <script>
   // Every file of the game is asked for with this build number on the end, so a new build is never mixed with old files a browser kept.
-  window.AB_BUILD = "108";
+  window.AB_BUILD = "109";
   (function () { var v = "?v=" + window.AB_BUILD, m = { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" };
     ["battle", "campaign", "editor", "engine", "figure", "game", "garage", "hands", "icons", "loadout", "mapgen", "mechblocks", "net", "parts", "puppet", "titan", "tuning", "meta"].forEach(function (n) { m["./mf/" + n + ".js"] = "./mf/" + n + ".js" + v; });
     var s = document.createElement("script"); s.type = "importmap"; s.textContent = JSON.stringify({ imports: m }); document.currentScript.after(s); })();
@@ -689,7 +711,7 @@
 <div id="m-fade" style="position:fixed;inset:0;background:#080706;opacity:0;pointer-events:none;z-index:19"></div>
 <div id="start" class="on-play">
   <header id="m-top">
-    <div class="m-brand">AFTERBURN<small>P108</small></div>
+    <div class="m-brand">AFTERBURN<small>P109</small></div>
     <nav id="m-nav">
       <button data-tab="play" class="on">Play</button>
       <button data-tab="loadouts">Loadouts</button>
@@ -823,15 +845,15 @@
   <div class="row"><button id="t-meter">Fill the Titan meter</button><button id="t-copy">Copy settings</button><button id="t-reset">Defaults</button><button id="t-close" class="on">Back to the yard</button></div>
   <p id="t-note" class="lab"></p>
 </div>
-<script src="punch/punch.js?v=108"></script>
-<script src="punch/punch-lab.js?v=108"></script>
-<script src="cb/genbuild.js?v=108"></script>
-<script src="cb/machines.js?v=108"></script>
-<script src="cb/soldiers.js?v=108"></script>
-<script src="cb/cbmechdata.js?v=108"></script>
-<script src="cb/cbmech.js?v=108"></script>
-<script src="cb/cbnature.js?v=108"></script>
-<script src="cb/cbweather.js?v=108"></script>
+<script src="punch/punch.js?v=109"></script>
+<script src="punch/punch-lab.js?v=109"></script>
+<script src="cb/genbuild.js?v=109"></script>
+<script src="cb/machines.js?v=109"></script>
+<script src="cb/soldiers.js?v=109"></script>
+<script src="cb/cbmechdata.js?v=109"></script>
+<script src="cb/cbmech.js?v=109"></script>
+<script src="cb/cbnature.js?v=109"></script>
+<script src="cb/cbweather.js?v=109"></script>
 <script type="module">import "./mf/game.js";</script>
 </body>
 </html>
