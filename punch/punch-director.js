@@ -18,7 +18,8 @@
 
   /* ---------- ambience: beds that run the whole time ---------- */
   // one bed per weather (P97 sound pass); the wind beds come and go in gusts. No hum unless you are standing at the refinery.
-  const WX = { clear: { amb_wind: 1 }, overcast: { amb_wind_overcast: 1 }, fog: { amb_fog: 1, amb_wind: .35 }, rain: { amb_rain: 1, amb_wind: .7 }, storm: { amb_storm: 1 }, snow: { amb_snow: 1 } };
+  // P98: the light-wind and fog takes were almost all hiss above 6 kHz and read as static, so clear and fog use the low overcast wind, quieter.
+  const WX = { clear: { amb_wind_overcast: .55 }, overcast: { amb_wind_overcast: 1 }, fog: { amb_wind_overcast: .5 }, rain: { amb_rain: 1, amb_wind_overcast: .45 }, storm: { amb_storm: 1 }, snow: { amb_snow: 1 } };
   function ambience(dt) { const w = (root.__mf && root.__mf.WEATHER && root.__mf.WEATHER.state.weather) || (M.CFG && M.CFG.weather) || "clear", want = Object.assign({}, WX[w] || WX.clear), pos = {};
     if ((gustT -= dt) <= 0) { gustT = 2.5 + rnd() * 5; gust = .55 + rnd() * .9; } for (const k of ["amb_wind", "amb_wind_overcast", "amb_snow"]) if (want[k]) want[k] *= gust;
     const ref = (M.POINTS || []).find((p) => /refiner/i.test(p.label || "")); if (ref && M.started) { want.amb_refinery = 1; pos.amb_refinery = [ref.x, 3, ref.z]; }
@@ -104,16 +105,17 @@
   /* ---------- the pilot's own movement (v0.6): steps by surface and pace, landings, slides, wall-run steps, the jumpkit ---------- */
   const fo = D.fo = { walk: 0, air: 0, vy: 0, slid: false, canD: true, was: true, x: null, z: null, surf: "dirt" };
   function surfAt(x, y, z) { const gh = M.groundH ? M.groundH(x, z) : 0; if (y - gh < .25) return "dirt"; return (Math.floor(x / 6) + Math.floor(z / 6)) & 1 ? "metal" : "concrete"; }   // same rule as the game's bullet impacts
-  function foley(dt) { const P = M.P; if (!P || !P.pos || P.titan || P.seq || P.dead > 0 || P.mantle) { fo.air = 0; fo.walk = 0; fo.was = true; fo.x = null; return; }
+  const slideEnd = () => { if (fo.slideH) { fo.slideH.stop(.18); fo.slideH = null; } };   // the scrape fades out as soon as the slide ends
+  function foley(dt) { const P = M.P; if (!P || !P.pos || P.titan || P.seq || P.dead > 0 || P.mantle) { slideEnd(); fo.slid = false; fo.air = 0; fo.walk = 0; fo.was = true; fo.x = null; return; }
     const hs = Math.hypot(P.vel.x, P.vel.z), surf = P.grounded ? (fo.surf = surfAt(P.pos.x, P.pos.y, P.pos.z)) : fo.surf, solid = surf === "dirt" ? "fs_land_dirt" : "fs_land_hard";
     let moved = fo.x == null ? 0 : Math.hypot(P.pos.x - fo.x, P.pos.z - fo.z); fo.x = P.pos.x; fo.z = P.pos.z; if (moved > 12) moved = 0;   // strides follow the ground actually covered, whatever the frame rate
     if (P.grounded) {
       if (!fo.was && fo.air > .3 && fo.vy < -5) { sfx(solid, { gain: Math.max(.45, Math.min(1.4, -fo.vy / 13)) }); fo.walk = 0; }
       fo.air = 0;
-      if (P.sliding) { if (!fo.slid) sfx("fs_slide", { gain: Math.max(.6, Math.min(1.2, hs / 10)) }); fo.slid = true; fo.walk = 0; }
-      else { fo.slid = false; if (hs > 1) { fo.walk += moved; const stride = hs > 9 ? 2.5 : hs > 5 ? 2 : 1.4; if (fo.walk >= stride) { fo.walk -= stride; sfx("fs_" + surf, { gain: Math.max(.3, Math.min(1.1, hs / 9)), pitch: hs > 9 ? 1.04 : 1 }); } } } }
-    else if (P.wall) { fo.air = 0; fo.walk += moved; if (fo.walk >= 1.8) { fo.walk = 0; sfx(PUNCH.live("fs_wallrun") ? "fs_wallrun" : "fs_" + (surf === "dirt" ? "concrete" : surf), { gain: .75, pitch: 1.05 }); } }
-    else { if (fo.was && P.vel.y > 3) sfx("fs_" + surf, { gain: .55, pitch: .95 }); fo.air += dt; fo.vy = P.vel.y; if (fo.canD && !P.canDouble) sfx("fs_jumpkit"); }
+      if (P.sliding) { if (!fo.slid) fo.slideH = sfx("fs_slide", { gain: Math.max(.6, Math.min(1.2, hs / 10)) }); fo.slid = true; fo.walk = 0; }
+      else { if (fo.slid) slideEnd(); fo.slid = false; if (hs > 1) { fo.walk += moved; const stride = hs > 9 ? 2.5 : hs > 5 ? 2 : 1.4; if (fo.walk >= stride) { fo.walk -= stride; sfx("fs_" + surf, { gain: Math.max(.22, Math.min(.75, hs / 12)), pitch: hs > 9 ? 1.04 : 1 }); } } } }
+    else if (P.wall) { if (fo.slid) { slideEnd(); fo.slid = false; } fo.air = 0; fo.walk += moved; if (fo.walk >= 1.8) { fo.walk = 0; sfx(PUNCH.live("fs_wallrun") ? "fs_wallrun" : "fs_" + (surf === "dirt" ? "concrete" : surf), { gain: .75, pitch: 1.05 }); } }
+    else { if (fo.slid) { slideEnd(); fo.slid = false; } if (fo.was && P.vel.y > 3) sfx("fs_" + surf, { gain: .55, pitch: .95 }); fo.air += dt; fo.vy = P.vel.y; if (fo.canD && !P.canDouble) sfx("fs_jumpkit"); }
     fo.canD = P.canDouble; fo.was = P.grounded || !!P.wall; }
 
   /* ---------- music (Punch v0.7): which cue fits what is happening ----------
@@ -124,7 +126,7 @@
   const MS = { hot: 0, sector: null, owners: null, drop: false, over: null, drops: new WeakSet() };
   function score(dt) { const mu = PUNCH.music; if (!mu) return; mu.cool(dt);
     if (!M.started) { MS.drop = false; MS.over = null; MS.sector = null; MS.owners = null; const tab = (root.document && root.document.querySelector("#m-nav button.on")) ? root.document.querySelector("#m-nav button.on").dataset.tab : "";
-      mu.want(/^(pilot|titan|group|faction)$/.test(tab) ? "hangar" : tab === "campaign" ? "starmap" : "menu"); return; }
+      mu.want(/^(loadouts|pilot|titan|group|faction)$/.test(tab) ? "hangar" : tab === "campaign" ? "starmap" : "menu"); return; }
     const B = M.B, OP = M.OP || {}, SECN = M.SECN || 1;
     if (B.over) { if (!MS.over) { MS.over = B.over; mu.want(null, 4); mu.sting(B.over === "you" ? "victory" : "defeat"); } return; }
     if (!MS.drop) { MS.drop = true; mu.sting("drop"); }

@@ -69,3 +69,9 @@ vault (Audio - Sound and Music Pass). Nothing in the vault or that list is copie
   on walls, and drives the music state: menu, hangar, star map, drop, advance, contact, final, then victory or defeat.
 - **Not hooked yet.** Bank entries exist for sounds the game has no call for: mortars, mines, drop pods, turrets,
   the v4 card effects, Titan eject, rodeo, doomed state, map ambience beds and more. They load and wait for a hook.
+
+## Prototype 98: listening fixes
+- Weather beds: the light-wind and fog takes were nearly all hiss above 6 kHz and read as static. Clear and fog now use the low overcast wind, quieter; rain gets it under the rain. The overcast, rain, storm and snow beds ship as WAV with a 1 s crossfade at the loop point (an MP3 adds padding there, which clicks every loop).
+- Footsteps: every step take keeps only its first footfall (about 0.3 s, 40 ms fade); dirt and wet lose the crunch above 2.5 to 3 kHz; step gains are lower (director 0.22 to 0.75 by speed, bank 0.4).
+- Slide: the director keeps the scrape's handle and fades it out in 0.18 s when the slide ends, the pilot leaves the ground, or a wall run starts.
+- Menu music: Punch starts on the first click or key press when sound is on (browsers block audio before one), and the Loadouts tab plays the hangar cue.

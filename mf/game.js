@@ -21,6 +21,7 @@ const toU = (v) => V3(v.x * U, v.y * U, v.z * U);
 /* SOUND HOOKS (keep these when editing this file): the Punch package in punch/punch.js makes every sound. Each snd(...) call below is one hook.
    They are safe when sound is missing or still loading. The list of hooks is in punch/HOOKS.md. */
 const SND = window.PUNCH || null; try { if (SND && !localStorage.getItem("ab-snd-off-1")) { localStorage.setItem("ab-snd-off-1", "1"); SND.enable(false); } } catch (e) {}   // sound starts off until it has been reworked; after that the choice in Settings is kept
+if (SND) { const kick = () => { if (!SND.SET.on) return; SND.start(); if (SND.ctx && SND.ctx.state === "suspended") SND.ctx.resume(); }; addEventListener("pointerdown", kick, true); addEventListener("keydown", kick, true); }   // P98: browsers only start audio after a click or key, so the menu music starts on the first one
 const xyz = (v) => [v.x, v.y, v.z];
 const snd = (name, o) => { try { return SND ? SND.play(name, o) : null; } catch (e) { return null; } };
 if (SND) SND.probe = (x, y, z, dx, dy, dz, m) => rayWorld(V3(x, y, z), V3(dx, dy, dz), m, false);   // Punch v0.6 asks the world what kind of space a shot is in (open, street, room, hall)
