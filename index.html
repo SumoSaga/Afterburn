@@ -684,6 +684,8 @@
 </script>
 </head>
 <body>
+<div id="intro" style="position:fixed;inset:0;z-index:2147483000;background:#020102"></div>
+<script>setTimeout(function () { var i = document.getElementById("intro"); if (i && !i.firstChild) i.remove(); }, 6000);</script>
 <div id="hud">
   <div id="cockpit">
     <div class="pane" id="pn0"></div><div class="pane" id="pn1"></div><div class="pane" id="pn2"></div>
@@ -862,6 +864,9 @@
   <h2>Smoother play</h2>
   <p><i>If the game drags, try these from the top. A bigger pixel size above helps the most, then shadows, then outlines.</i></p>
   <div class="row"><button id="s-shadow">Shadows</button><button id="s-line">Outlines</button><button id="s-fps">Frame counter</button></div>
+  <h2>Opening intro</h2>
+  <p><i>Plays each time the game opens. Esc or Space skips it.</i></p>
+  <div class="row"><button id="s-intro">Opening intro: on</button><button id="s-introplay">Play the intro</button></div>
   </div>
   <div class="s-pane" data-spane="tuning">
   <p><i>The tuning panel holds the movement sliders (P in a match).</i></p>
@@ -897,6 +902,7 @@
 <script src="cb/cbmech.js?v=113"></script>
 <script src="cb/cbnature.js?v=113"></script>
 <script src="cb/cbweather.js?v=113"></script>
+<script type="module" src="mf/intro.js?v=115"></script>
 <script type="module">import "./mf/game.js";</script>
 </body>
 </html>
