@@ -50,7 +50,9 @@ function poseAt(r, time, since, rt) {
   const run = { legs, lean: .36 + .05 * bob, drop: Math.min(.09, .95 - Math.max(depth(legs[0]), depth(legs[1]))) - air, gun: .55 + .09 * bob, thrust: 0 };
   // a gather step just before the slide: dip and lean in
   if (r.mode === "run") { const pre = sm(1 - (-rt) / .14); if (pre > 0) { run.drop += .1 * pre; run.lean += .12 * pre; } return run; }
-  const slide = { legs: [[1.4, .02, -.35], [.45, 1.95, .2]], lean: -.42, drop: 0, gun: .3, thrust: 0 };
+  // a real slide: hips a hand's width off the ground, the lead leg straight out with the heel on the ground and the toe up,
+  // the other leg folded under with the shin flat, the body leaned back
+  const slide = { legs: [[1.27, 0, -.45], [1.1, 2.55, .3]], lean: -.6, drop: 0, gun: .2, thrust: 0 };
   if (r.mode === "slide") { const k = easeBack(since / .16), P = mix(run, slide, sm(since / .1)); P.legs[0][0] = lerp(run.legs[0][0], slide.legs[0][0], k); P.lean = lerp(run.lean, slide.lean, easeBack(since / .2, 2.2));
       P.drop += (Math.sin(time * 90) * .006 + Math.sin(time * 57) * .004) * (since > .12 ? 1 : 0);   // judder on the ground
       const load = sm((since - (ROUTE.slideT - .14)) / .14); if (load > 0) { P.lean = lerp(P.lean, .3, load); P.legs[1] = [lerp(P.legs[1][0], 1.0, load), lerp(P.legs[1][1], 1.9, load), 0]; P.drop += .04 * load; }   // gather to spring
@@ -125,7 +127,7 @@ export function playIntro(opts = {}) {
   const look = LOOKS[opts.logo] || LOOKS[window.AB_LOGO] || LOOKS.C, cv = canvas(1, 1), ctx = cv.getContext("2d"); cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%"; el.appendChild(cv);
   const reduce = matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const pixel = opts.pixel !== undefined ? opts.pixel : window.AB_INTRO_PIXEL !== undefined ? window.AB_INTRO_PIXEL : true;
-  let sprite = null, SB = 1, Pl, Plx, B = 1, Pc, Pcx, W, H, D, s, ox, oy, wordW, S, Sx, Lo, Hi, Mk, Mx, sparks = [], embers = [];
+  let trailPts = null, sprite = null, SB = 1, Pl, Plx, B = 1, Pc, Pcx, W, H, D, s, ox, oy, wordW, S, Sx, Lo, Hi, Mk, Mx, sparks = [], embers = [];
   const { glyphs, width } = layout(); wordW = width;
   function size() { D = Math.min(2, devicePixelRatio || 1); W = Math.round(innerWidth * D); H = Math.round(innerHeight * D); cv.width = W; cv.height = H;
     s = Math.min(W * .76 / (width + 4), H * .16 / CAP); ox = (W - (width + 2) * s) / 2; oy = H * .5 - CAP * s * .5;
@@ -168,6 +170,12 @@ export function playIntro(opts = {}) {
       if ((x2 > 0 && on[i - 1]) || (x2 < w - 1 && on[i + 1]) || (y > 0 && on[i - w]) || (y < h - 1 && on[i + w])) { const back = x2 > 0 && on[i - 1] ? 0 : 1; d[i * 4] = 255; d[i * 4 + 1] = back ? 70 : 120; d[i * 4 + 2] = back ? 36 : 70; d[i * 4 + 3] = 255; } }
     const vx = Math.round(out.visor[0] / SB) - x0, vy = Math.round(out.visor[1] / SB) - y0; for (const [a, b2, c] of [[0, 0, [255, 236, 210]], [1, 0, [255, 150, 110]], [-1, 0, [255, 90, 50]]]) { const i = ((vy + b2) * w + vx + a) * 4; if (i >= 0 && i < d.length) { d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; } }
     Plx.setTransform(1, 0, 0, 1, 0, 0); Plx.clearRect(0, 0, Pl.width, Pl.height); Plx.putImageData(im, x0, y0); }
+
+  // The trail in the pixel look: one solid orange-red line with a darker rim, drawn after the colours are stepped,
+  // so it keeps the same colour from end to end instead of breaking into bands
+  function flatTrail(pts, a) { Pcx.save(); Pcx.setTransform(1 / B, 0, 0, 1 / B, 0, 0); Pcx.lineCap = Pcx.lineJoin = "round"; Pcx.globalAlpha = clamp(a, 0, 1);
+    for (const [lw, c] of [[s * 1.15, "#7a1a0e"], [s * .6, "#ff4a24"]]) { Pcx.strokeStyle = c; Pcx.lineWidth = Math.max(lw, B * (c === "#ff4a24" ? 1 : 2)); Pcx.beginPath(); pts.forEach(([px, py], i) => i ? Pcx.lineTo(px, py) : Pcx.moveTo(px, py)); Pcx.stroke(); }
+    Pcx.restore(); }
   function frame() {
     if (done) return; raf = requestAnimationFrame(frame);
     const t = now(); if (held !== null && t === last) return; sprite = null; const dt = clamp(t - last, 0, .05); last = t; const x = Sx;
@@ -177,7 +185,7 @@ export function playIntro(opts = {}) {
     if (alive && B <= 1) { const g = x.createRadialGradient(U(R.x), V(R.y), 0, U(R.x), V(R.y), s * 18); g.addColorStop(0, "rgba(120,15,8,.35)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, H); }
     // the trail: sampled along the route from the start to now
     const trailA = t < T_RUN ? 0 : burstK < 0 ? 1 : look.keepTrail ? lerp(1, .9, sm(burstK)) : 1 - sm(burstK / .9);
-    if (trailA > 0) { const pts = [], end = Math.min(rt, BURST_T); for (let q = rt0; q <= end; q += 1 / 120) { const p = route(q); pts.push([U(p.x), V(p.y)]); } const p = route(end); pts.push([U(p.x), V(p.y)]); trail(x, pts, s * .55, trailA); }
+    trailPts = null; if (trailA > 0) { const pts = [], end = Math.min(rt, BURST_T); for (let q = rt0; q <= end; q += 1 / 120) { const p = route(q); pts.push([U(p.x), V(p.y)]); } const p = route(end); pts.push([U(p.x), V(p.y)]); if (B > 1) trailPts = [pts, trailA]; else trail(x, pts, s * .55, trailA); }
     // the word, revealed as the pilot passes
     const revealU = t < T_RUN ? -99 : burstK >= 0 ? wordW + 20 : R.x - 1;
     const litU = burstK < 0 ? wordW + 20 : lerp(route(BURST_T).x + 2, -6, sm(burstK / .6));
@@ -201,7 +209,7 @@ export function playIntro(opts = {}) {
       else { x.save(); for (const [gx, gy, gP, a] of ghosts) drawPilot(x, gx, gy, k, gP, `rgba(110,18,10,${a})`); x.restore();
         x.save(); x.shadowColor = "rgba(255,55,25,.95)"; x.shadowBlur = 16 * D; out = drawPilot(x, hx, hy, k, P); x.restore(); }
       if (B <= 1) { x.save(); x.globalCompositeOperation = "lighter"; const g = x.createRadialGradient(out.visor[0], out.visor[1], 0, out.visor[0], out.visor[1], s * .45); g.addColorStop(0, "rgba(255,220,190,1)"); g.addColorStop(.35, "rgba(255,70,40,.7)"); g.addColorStop(1, "rgba(255,40,20,0)"); x.fillStyle = g; x.beginPath(); x.ellipse(out.visor[0], out.visor[1], s * .45, s * .2, 0, 0, 7); x.fill(); x.restore(); }
-      if (R.mode === "slide" && R.k < .9 && Math.random() < .9) for (let i = 0; i < 3; i++) sparks.push({ x: hx + s * 2.6, y: V(ROUTE.runY + .95 * M2U), vx: -(80 + Math.random() * 260) * D, vy: -(40 + Math.random() * 160) * D, life: .25 + Math.random() * .3 }); }
+      if (R.mode === "slide" && R.k < .9 && Math.random() < .9) for (let i = 0; i < 3; i++) sparks.push({ x: hx + .82 * k, y: V(ROUTE.runY + .95 * M2U), vx: -(80 + Math.random() * 260) * D, vy: -(40 + Math.random() * 160) * D, life: .25 + Math.random() * .3 }); }
     for (const p of sparks) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 900 * D * dt; } sparks = sparks.filter((p) => p.life > 0);
     if (sparks.length) { x.save(); x.globalCompositeOperation = "lighter"; x.strokeStyle = "#ffb070"; x.lineWidth = 1.5 * D; x.beginPath(); for (const p of sparks) { x.moveTo(p.x, p.y); x.lineTo(p.x - p.vx * .02, p.y - p.vy * .02); } x.stroke(); x.restore(); }
     // the burst and the star that shines back across the word
@@ -223,7 +231,7 @@ export function playIntro(opts = {}) {
     // compose: the two halves slide apart to show the menu
     const oK = clamp((t - T_OPEN) / OPEN_DUR, 0, 1), dx = (W / 2 + s * 6) * (oK < .5 ? 2 * oK * oK : 1 - 2 * (1 - oK) ** 2), sx = shake * Math.sin(t * 90), sy = shake * Math.cos(t * 77);
     ctx.clearRect(0, 0, W, H); let src = S, sw = W, sh = H, px = dx, ox2 = sx, oy2 = sy;
-    if (B > 1) { Pcx.clearRect(0, 0, Pc.width, Pc.height); Pcx.drawImage(S, 0, 0, Pc.width, Pc.height); const id = Pcx.getImageData(0, 0, Pc.width, Pc.height), d = id.data; for (let i = 0; i < d.length; i += 4) { d[i] = POST[d[i]]; d[i + 1] = POST[d[i + 1]]; d[i + 2] = POST[d[i + 2]]; } Pcx.putImageData(id, 0, 0); src = Pc; sw = Pc.width; sh = Pc.height; const q = (v) => Math.round(v / B) * B; px = q(dx); ox2 = q(sx); oy2 = q(sy); }
+    if (B > 1) { Pcx.clearRect(0, 0, Pc.width, Pc.height); Pcx.drawImage(S, 0, 0, Pc.width, Pc.height); const id = Pcx.getImageData(0, 0, Pc.width, Pc.height), d = id.data; for (let i = 0; i < d.length; i += 4) { d[i] = POST[d[i]]; d[i + 1] = POST[d[i + 1]]; d[i + 2] = POST[d[i + 2]]; } Pcx.putImageData(id, 0, 0); if (trailPts) flatTrail(trailPts[0], trailPts[1]); src = Pc; sw = Pc.width; sh = Pc.height; const q = (v) => Math.round(v / B) * B; px = q(dx); ox2 = q(sx); oy2 = q(sy); }
     ctx.imageSmoothingEnabled = B <= 1;
     if (reduce) { ctx.globalAlpha = 1 - oK; ctx.drawImage(src, 0, 0, sw, sh, 0, 0, sw * (W / sw), sh * (H / sh)); ctx.globalAlpha = 1; }
     else { const hw = sw / 2, dw = hw * (W / sw); ctx.drawImage(src, 0, 0, hw, sh, -px + ox2, oy2, dw, H); ctx.drawImage(src, hw, 0, hw, sh, dw + px + ox2, oy2, dw, H); }
