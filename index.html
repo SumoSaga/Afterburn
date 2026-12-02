@@ -10,7 +10,6 @@
   #mapedge.hit { animation: edgehit .6s; } @keyframes edgehit { 0% { box-shadow: inset 0 0 0 26px rgba(200,30,20,.55), inset 0 0 90px 40px rgba(220,30,20,.5); } 100% { box-shadow: inset 0 0 0 26px rgba(6,14,18,.25), inset 0 0 70px 30px rgba(0,0,0,.35); } }
   .mk.anc { font: bold 11px monospace; color: #9fe8f6; opacity: .7; text-shadow: 0 0 4px #000; transform: translate(-50%, -50%); } .mk.anc.ti { color: #6ff0ff; opacity: .95; }
   #map-sel .post { margin-top: 6px; } #map-sel .post button { font-size: 11px; padding: 3px 6px; }
-  #v4tag { position: fixed; left: 8px; bottom: 6px; z-index: 40; font: bold 11px monospace; color: #ffd27a; background: rgba(0,0,0,.45); padding: 2px 6px; border: 1px solid #ffd27a55; display: none; pointer-events: none; }
   html, body { margin: 0; height: 100%; background: #14110e; overflow: hidden; font: 600 14px/1.4 "Rajdhani", "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif; color: #f1ead9; user-select: none; }
   canvas { display: block; image-rendering: pixelated; }
   .box { background: linear-gradient(180deg, rgba(14,16,19,.9), rgba(10,11,13,.84)); border: 1px solid rgba(255,255,255,.13); border-left: 3px solid #f2a046; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
@@ -578,8 +577,8 @@
   .bg-libwrap { position: absolute; right: var(--gutter); top: 60px; z-index: 8; } #m-main .bg-libwrap .dk-pop { position: static; width: 440px; max-height: calc(100vh - 150px); background: var(--bg-panel); border: 1px solid var(--border-subtle); border-radius: 8px; box-shadow: 0 14px 40px rgba(0,0,0,.55); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
   .num, .m-code, .tnum { font-variant-numeric: tabular-nums; }
   /* things other modules float over the menu: keep them clear of the ready bar */
-  body.menu-up > button[style*="position: fixed"] { bottom: calc(var(--foot-h) + 12px) !important; } body.menu-up > div[style*="white-space: pre"][style*="position: fixed"] { left: auto !important; right: 14px; text-align: right; bottom: calc(var(--foot-h) + 52px) !important; } body.menu-up #v4tag { bottom: calc(var(--foot-h) + 6px); }
-  body.menu-up.menu-noplay > button[style*="position: fixed"], body.menu-up.menu-noplay > div[style*="white-space: pre"][style*="position: fixed"] { display: none !important; } body.menu-up.menu-noplay #v4tag { bottom: 6px; }
+  body.menu-up > button[style*="position: fixed"] { bottom: calc(var(--foot-h) + 12px) !important; } body.menu-up > div[style*="white-space: pre"][style*="position: fixed"] { left: auto !important; right: 14px; text-align: right; bottom: calc(var(--foot-h) + 52px) !important; }
+  body.menu-up.menu-noplay > button[style*="position: fixed"], body.menu-up.menu-noplay > div[style*="white-space: pre"][style*="position: fixed"] { display: none !important; }
   /* settings: a tabbed window in the same slate */
   #settings { width: min(560px, 92vw); padding: 0 0 16px; background: var(--bg-panel) !important; border: 1px solid var(--border-subtle) !important; border-left: 1px solid var(--border-subtle) !important; border-radius: 8px; color: var(--text-primary); font: 500 14px/1.4 var(--font-body); }
   #settings .s-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px 10px; } #settings .s-head h1 { font: 700 18px var(--font-display); letter-spacing: .14em; text-transform: uppercase; color: var(--text-primary); }
@@ -592,7 +591,7 @@
 </style>
 <script>
   // Every file of the game is asked for with this build number on the end, so a new build is never mixed with old files a browser kept.
-  window.AB_BUILD = "105";
+  window.AB_BUILD = "106";
   (function () { var v = "?v=" + window.AB_BUILD, m = { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" };
     ["battle", "campaign", "editor", "engine", "figure", "game", "garage", "hands", "icons", "loadout", "mapgen", "mechblocks", "net", "parts", "puppet", "titan", "tuning"].forEach(function (n) { m["./mf/" + n + ".js"] = "./mf/" + n + ".js" + v; });
     var s = document.createElement("script"); s.type = "importmap"; s.textContent = JSON.stringify({ imports: m }); document.currentScript.after(s); })();
@@ -664,7 +663,7 @@
 <div id="m-fade" style="position:fixed;inset:0;background:#080706;opacity:0;pointer-events:none;z-index:19"></div>
 <div id="start" class="on-play">
   <header id="m-top">
-    <div class="m-brand">AFTERBURN<small>P105</small></div>
+    <div class="m-brand">AFTERBURN<small>P106</small></div>
     <nav id="m-nav">
       <button data-tab="play" class="on">Play</button>
       <button data-tab="loadouts">Loadouts</button>
@@ -756,7 +755,7 @@
 <div id="fps" style="display:none;position:fixed;right:10px;bottom:10px;z-index:30;font:12px monospace;color:#f2c46a;background:rgba(20,16,12,.7);padding:2px 6px"></div>
 <div id="settings" class="box">
   <header class="s-head"><h1>Settings</h1><button id="s-x" class="s-x" title="Close (Esc)">✕</button></header>
-  <nav class="s-tabs" id="s-tabs"><button data-stab="audio" class="on">Audio / Punch Lab</button><button data-stab="display">Display</button><button data-stab="tuning">Tuning (P) / v4.1</button><button data-stab="save">Save / Load File</button></nav>
+  <nav class="s-tabs" id="s-tabs"><button data-stab="audio" class="on">Audio / Punch Lab</button><button data-stab="display">Display</button><button data-stab="tuning">Tuning (P)</button><button data-stab="save">Save / Load File</button></nav>
   <div class="s-pane" data-spane="audio">
   <p id="s-sndnote"><i>Sound is off to start with, because it is due to be reworked. Turn it on here if you want to hear it as it stands.</i></p>
   <div class="row"><button id="s-snd">Sound is off</button><button id="s-lab">Open the Sound Lab</button></div>
@@ -772,8 +771,8 @@
   <div class="row"><button id="s-shadow">Shadows</button><button id="s-line">Outlines</button><button id="s-fps">Frame counter</button></div>
   </div>
   <div class="s-pane" data-spane="tuning">
-  <p><i>The tuning panel holds the movement sliders (P in a match). The v4.1 switch swaps in the Gemini spec numbers for an A/B test; restart the match after switching.</i></p>
-  <div class="row"><button id="s-v4">Tuning v4 (Gemini spec) is off</button><button id="s-tune">Open the tuning panel</button></div>
+  <p><i>The tuning panel holds the movement sliders (P in a match).</i></p>
+  <div class="row"><button id="s-tune">Open the tuning panel</button></div>
   </div>
   <div class="s-pane" data-spane="save">
   <p><i>Your loadout, battlegroups, mastery and settings live in this browser. Save them to a file to keep them safe or carry them to another machine.</i></p>
@@ -781,14 +780,11 @@
   </div>
   <div class="row s-foot"><button id="s-close" class="on">Back</button><button id="s-leave" style="display:none;border-color:#ff6a4a;color:#ffb4a0">Leave the match</button></div>
 </div>
-<div id="speedcue"></div><div id="mapedge"></div><div id="v4tag">TUNING V4</div>
+<div id="speedcue"></div><div id="mapedge"></div>
 <div id="panel" class="box">
   <h1 style="font-size:16px">TUNING</h1>
   <p><i>Change a number, close the panel and feel the difference. These save on this browser.</i></p>
   <div id="sliders"></div>
-  <h2>A/B test</h2>
-  <div class="row"><button id="t-v4">Tuning v4 (Gemini spec) is off</button></div>
-  <p class="lab">Off plays the baseline exactly. On swaps in the v4.1 numbers and the new squad and map rules. Also ?tuning=v4 in the address. Restart the match after switching.</p>
   <h2>Look</h2>
   <div class="row"><button id="t-outline">Outlines</button><button id="t-block">Figure blocks</button><button id="t-pal">Strict palette</button></div>
   <h2>Sound</h2>
@@ -799,15 +795,15 @@
   <div class="row"><button id="t-meter">Fill the Titan meter</button><button id="t-copy">Copy settings</button><button id="t-reset">Defaults</button><button id="t-close" class="on">Back to the yard</button></div>
   <p id="t-note" class="lab"></p>
 </div>
-<script src="punch/punch.js?v=105"></script>
-<script src="punch/punch-lab.js?v=105"></script>
-<script src="cb/genbuild.js?v=105"></script>
-<script src="cb/machines.js?v=105"></script>
-<script src="cb/soldiers.js?v=105"></script>
-<script src="cb/cbmechdata.js?v=105"></script>
-<script src="cb/cbmech.js?v=105"></script>
-<script src="cb/cbnature.js?v=105"></script>
-<script src="cb/cbweather.js?v=105"></script>
+<script src="punch/punch.js?v=106"></script>
+<script src="punch/punch-lab.js?v=106"></script>
+<script src="cb/genbuild.js?v=106"></script>
+<script src="cb/machines.js?v=106"></script>
+<script src="cb/soldiers.js?v=106"></script>
+<script src="cb/cbmechdata.js?v=106"></script>
+<script src="cb/cbmech.js?v=106"></script>
+<script src="cb/cbnature.js?v=106"></script>
+<script src="cb/cbweather.js?v=106"></script>
 <script type="module">import "./mf/game.js";</script>
 </body>
 </html>
