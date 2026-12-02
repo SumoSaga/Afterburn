@@ -392,7 +392,7 @@
   #start .m-panel, #start .m-card, #m-top, #m-ready, .m-pop, #rejoin, #settings, #panel { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
   /* top bar */
   #m-top { position: absolute; left: 0; right: 0; top: 0; height: var(--top-h); display: flex; align-items: center; gap: 24px; padding: 0 var(--gutter); box-sizing: border-box; background: var(--bg-panel); border-bottom: 1px solid var(--border-subtle); z-index: 6; }
-  .m-brand { font: 700 22px/1 var(--font-display); letter-spacing: .14em; color: var(--text-primary); white-space: nowrap; } .m-brand small { font: 600 10px var(--font-num); letter-spacing: .08em; color: var(--accent-primary); margin-left: 8px; vertical-align: 3px; }
+  .m-brand svg { height: 34px; width: auto; display: block; margin: 0 -4px 0 -6px; } .m-brand { display: flex; align-items: center; font: 700 22px/1 var(--font-display); letter-spacing: .14em; color: var(--text-primary); white-space: nowrap; } .m-brand small { font: 600 10px var(--font-num); letter-spacing: .08em; color: var(--accent-primary); margin-left: 8px; vertical-align: 3px; }
   #m-nav { display: flex; height: 100%; gap: 4px; } #m-nav button { all: unset; cursor: pointer; display: flex; align-items: center; padding: 0 16px; font: 600 15px/1 var(--font-display); letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); border-bottom: 2px solid transparent; box-sizing: border-box; height: 100%; }
   #m-nav button:hover { color: var(--text-primary); } #m-nav button.on { color: var(--text-primary); border-bottom-color: var(--accent-primary); }
   .m-util { margin-left: auto; display: flex; align-items: center; gap: 8px; }
@@ -677,13 +677,15 @@
 </style>
 <script>
   // Every file of the game is asked for with this build number on the end, so a new build is never mixed with old files a browser kept.
-  window.AB_BUILD = "113";
+  window.AB_BUILD = "116";
   (function () { var v = "?v=" + window.AB_BUILD, m = { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" };
-    ["battle", "campaign", "editor", "engine", "figure", "game", "garage", "hands", "icons", "loadout", "mapgen", "mechblocks", "net", "parts", "puppet", "titan", "tuning", "meta", "war", "browse", "tarsenal"].forEach(function (n) { m["./mf/" + n + ".js"] = "./mf/" + n + ".js" + v; });
+    ["battle", "campaign", "editor", "engine", "figure", "game", "garage", "hands", "icons", "loadout", "mapgen", "mechblocks", "net", "parts", "puppet", "titan", "tuning", "meta", "war", "browse", "tarsenal", "logo", "intro"].forEach(function (n) { m["./mf/" + n + ".js"] = "./mf/" + n + ".js" + v; });
     var s = document.createElement("script"); s.type = "importmap"; s.textContent = JSON.stringify({ imports: m }); document.currentScript.after(s); })();
 </script>
 </head>
 <body>
+<div id="intro" style="position:fixed;inset:0;z-index:2147483000;background:#020102"></div>
+<script>setTimeout(function () { var i = document.getElementById("intro"); if (i && !i.firstChild) i.remove(); }, 6000);</script>
 <div id="hud">
   <div id="cockpit">
     <div class="pane" id="pn0"></div><div class="pane" id="pn1"></div><div class="pane" id="pn2"></div>
@@ -749,7 +751,7 @@
 <div id="m-fade" style="position:fixed;inset:0;background:#080706;opacity:0;pointer-events:none;z-index:19"></div>
 <div id="start" class="on-play">
   <header id="m-top">
-    <div class="m-brand">AFTERBURN<small>P113</small></div>
+    <div class="m-brand">AFTERBURN<small>P116</small></div>
     <nav id="m-nav">
       <button data-tab="play" class="on">Play</button>
       <button data-tab="loadouts">Loadouts</button>
@@ -862,6 +864,9 @@
   <h2>Smoother play</h2>
   <p><i>If the game drags, try these from the top. A bigger pixel size above helps the most, then shadows, then outlines.</i></p>
   <div class="row"><button id="s-shadow">Shadows</button><button id="s-line">Outlines</button><button id="s-fps">Frame counter</button></div>
+  <h2>Opening intro</h2>
+  <p><i>Plays each time the game opens. Esc or Space skips it.</i></p>
+  <div class="row"><button id="s-intro">Opening intro: on</button><button id="s-introplay">Play the intro</button></div>
   </div>
   <div class="s-pane" data-spane="tuning">
   <p><i>The tuning panel holds the movement sliders (P in a match).</i></p>
@@ -888,15 +893,16 @@
   <div class="row"><button id="t-meter">Fill the Titan meter</button><button id="t-copy">Copy settings</button><button id="t-reset">Defaults</button><button id="t-close" class="on">Back to the yard</button></div>
   <p id="t-note" class="lab"></p>
 </div>
-<script src="punch/punch.js?v=113"></script>
-<script src="punch/punch-lab.js?v=113"></script>
-<script src="cb/genbuild.js?v=113"></script>
-<script src="cb/machines.js?v=113"></script>
-<script src="cb/soldiers.js?v=113"></script>
-<script src="cb/cbmechdata.js?v=113"></script>
-<script src="cb/cbmech.js?v=113"></script>
-<script src="cb/cbnature.js?v=113"></script>
-<script src="cb/cbweather.js?v=113"></script>
+<script src="punch/punch.js?v=116"></script>
+<script src="punch/punch-lab.js?v=116"></script>
+<script src="cb/genbuild.js?v=116"></script>
+<script src="cb/machines.js?v=116"></script>
+<script src="cb/soldiers.js?v=116"></script>
+<script src="cb/cbmechdata.js?v=116"></script>
+<script src="cb/cbmech.js?v=116"></script>
+<script src="cb/cbnature.js?v=116"></script>
+<script src="cb/cbweather.js?v=116"></script>
+<script type="module" src="mf/intro.js?v=116"></script>
 <script type="module">import "./mf/game.js";</script>
 </body>
 </html>
