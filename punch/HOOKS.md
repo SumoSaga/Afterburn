@@ -87,3 +87,8 @@ vault (Audio - Sound and Music Pass). Nothing in the vault or that list is copie
 - `SET.guns` is "classic" by default and "new" for the P97 takes. `PUNCH.setGuns(m)` switches them, and Settings has a button to compare.
 - In classic mode the new-only gun names play what they did in P95 (`CLASSIC_ALIAS`, and FALLBACK for weapon and impact events). The compressor, placement and stereo pan are P95's. HRTF and the P99 trim apply to "new" only. The music still dips under fire in both modes.
 - Licence: the classic samples are free-plan ElevenLabs takes, so they are not cleared for sale. They are being regenerated on Creator.
+
+## Prototype 102 (Punch v0.10): classic automatic fire
+- Automatic classic guns (rate under .15 s: Ember AR, SMG, titan autocannon and their aliases) rotate through Creator-plan re-records of crack, body and mech (`cr_*.wav`), each EQ-matched to the original's spectrum and loudness so no shot jumps out. See the `RR` table next to `CLASSIC`.
+- Their crack, body and sub pitch variation is 1.5x the P95 value, their room send is at least .3, and their room tails fade under the next shot over 0.1 s (`l.ring`) instead of being cut in 0.02 s.
+- Classic mode no longer ducks the ambience bus on every shot (P99 added that; it pumped the background at the fire rate). "new" mode keeps it.
