@@ -10,6 +10,8 @@
 import { layout, tracePath, CAP, route, ROUTE, BURST_T, wordmarkSVG } from "./logo.js";
 
 const KEY = "ab-intro", M2U = 4;   // M2U: cap units per metre of pilot (hip .95 m = 3.8 units, so the pilot stands 0.7 of the letters)
+const pxSize = () => { try { return JSON.parse(localStorage.getItem("mf-fps-cfg3") || "{}").px || 3; } catch (e) { return 3; } };   // the game's pixel size
+const POST = new Uint8Array(256).map((_, v) => Math.round(Math.round(v / 255 * 11) / 11 * 255));   // 12 steps a channel
 const store = { get: () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } }, set: (v) => { try { localStorage.setItem(KEY, v); } catch (e) { } } };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, sm = (k) => (k = clamp(k, 0, 1), k * k * (3 - 2 * k));
 const canvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
@@ -122,11 +124,14 @@ export function playIntro(opts = {}) {
   el.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:transparent;cursor:none"; el.innerHTML = "";
   const look = LOOKS[opts.logo] || LOOKS[window.AB_LOGO] || LOOKS.C, cv = canvas(1, 1), ctx = cv.getContext("2d"); cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%"; el.appendChild(cv);
   const reduce = matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let W, H, D, s, ox, oy, wordW, S, Sx, Lo, Hi, Mk, Mx, sparks = [], embers = [];
+  const pixel = opts.pixel !== undefined ? opts.pixel : window.AB_INTRO_PIXEL !== undefined ? window.AB_INTRO_PIXEL : true;
+  let B = 1, Pc, Pcx, W, H, D, s, ox, oy, wordW, S, Sx, Lo, Hi, Mk, Mx, sparks = [], embers = [];
   const { glyphs, width } = layout(); wordW = width;
   function size() { D = Math.min(2, devicePixelRatio || 1); W = Math.round(innerWidth * D); H = Math.round(innerHeight * D); cv.width = W; cv.height = H;
     s = Math.min(W * .76 / (width + 4), H * .16 / CAP); ox = (W - (width + 2) * s) / 2; oy = H * .5 - CAP * s * .5;
-    S = canvas(W, H); Sx = S.getContext("2d"); Mk = canvas(W, H); Mx = Mk.getContext("2d");
+    S = canvas(W, H); Sx = S.getContext("2d");
+    // the pixel look: the scene is shrunk to blocks the size of the game's own pixel filter (Settings > Display > pixel size), with its colours stepped like pixel art, then drawn back up hard-edged
+    B = pixel ? Math.max(2, Math.round(pxSize() * 2 * D)) : 1;   /* twice the game's pixel: the intro is a full-screen title, and at 1x the blocks barely show */ Pc = canvas(Math.ceil(W / B), Math.ceil(H / B)); Pcx = Pc.getContext("2d"); Pcx.imageSmoothingEnabled = true; Mk = canvas(W, H); Mx = Mk.getContext("2d");
     // the word twice: dark steel lit red from behind (as it is revealed), and finished (after the flare)
     const sk = look.skew ? undefined : 0;
     Lo = canvas(W, H); let x = Lo.getContext("2d"); x.beginPath(); tracePath(x, glyphs, ox, oy, s, sk); let g = x.createLinearGradient(0, oy, 0, oy + CAP * s); g.addColorStop(0, "#4a2f2a"); g.addColorStop(1, "#140b0a"); x.fillStyle = g; x.fill("evenodd");
@@ -201,9 +206,11 @@ export function playIntro(opts = {}) {
     if (embers.length) { x.save(); x.globalCompositeOperation = "lighter"; for (const p of embers) { x.fillStyle = `rgba(255,${120 + (p.life * 160 | 0)},60,${clamp(p.life * 1.6, 0, 1)})`; x.fillRect(p.x, p.y, 2.2 * D, 2.2 * D); } x.restore(); }
     // compose: the two halves slide apart to show the menu
     const oK = clamp((t - T_OPEN) / OPEN_DUR, 0, 1), dx = (W / 2 + s * 6) * (oK < .5 ? 2 * oK * oK : 1 - 2 * (1 - oK) ** 2), sx = shake * Math.sin(t * 90), sy = shake * Math.cos(t * 77);
-    ctx.clearRect(0, 0, W, H);
-    if (reduce) { ctx.globalAlpha = 1 - oK; ctx.drawImage(S, 0, 0); ctx.globalAlpha = 1; }
-    else { ctx.drawImage(S, 0, 0, W / 2, H, -dx + sx, sy, W / 2, H); ctx.drawImage(S, W / 2, 0, W / 2, H, W / 2 + dx + sx, sy, W / 2, H); }
+    ctx.clearRect(0, 0, W, H); let src = S, sw = W, sh = H, px = dx, ox2 = sx, oy2 = sy;
+    if (B > 1) { Pcx.clearRect(0, 0, Pc.width, Pc.height); Pcx.drawImage(S, 0, 0, Pc.width, Pc.height); const id = Pcx.getImageData(0, 0, Pc.width, Pc.height), d = id.data; for (let i = 0; i < d.length; i += 4) { d[i] = POST[d[i]]; d[i + 1] = POST[d[i + 1]]; d[i + 2] = POST[d[i + 2]]; } Pcx.putImageData(id, 0, 0); src = Pc; sw = Pc.width; sh = Pc.height; const q = (v) => Math.round(v / B) * B; px = q(dx); ox2 = q(sx); oy2 = q(sy); }
+    ctx.imageSmoothingEnabled = B <= 1;
+    if (reduce) { ctx.globalAlpha = 1 - oK; ctx.drawImage(src, 0, 0, sw, sh, 0, 0, sw * (W / sw), sh * (H / sh)); ctx.globalAlpha = 1; }
+    else { const hw = sw / 2, dw = hw * (W / sw); ctx.drawImage(src, 0, 0, hw, sh, -px + ox2, oy2, dw, H); ctx.drawImage(src, hw, 0, hw, sh, dw + px + ox2, oy2, dw, H); }
     if (oK >= 1) finish(); }
   raf = requestAnimationFrame(frame);
   return window.AB_INTRO = { skip, finish, hold(t) { held = t; }, get time() { return now(); }, length: T_OPEN + OPEN_DUR }; }
