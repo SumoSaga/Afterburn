@@ -7,17 +7,18 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { planMap, THEMES } from "./mapgen.js";
+import { planMap, THEMES, PLANETS, planetOf, planetHills } from "./mapgen.js";
 /* Which field this is. "classic" is the refinery built by hand; anything else is "<kit>-<number>" and is made by
    mf/mapgen.js. The key comes from the address (?map=), or from the last one chosen on this machine. */
-const okKey = (k) => !!k && /^[a-z]+-\d{1,6}-[sml][ad]$/.test(k) && !!THEMES[k.split("-")[0]];
+const okKey = (k) => !!k && /^[a-z]+-\d{1,6}-[sml][ad](-[a-z]+)?$/.test(k) && !!THEMES[k.split("-")[0]] && (!k.split("-")[3] || !!PLANETS[k.split("-")[3]]);   // an optional last part names the planet: "highlands-303-la-frost"
 export const MAPKEY = (() => { let k = null; try { if (sessionStorage.getItem("ab-autojoin")) k = sessionStorage.getItem("ab-map-join"); else sessionStorage.removeItem("ab-map-join"); } catch (e) {} if (!okKey(k)) k = new URLSearchParams(location.search).get("map"); try { if (!okKey(k)) k = localStorage.getItem("ab-map"); } catch (e) {} if (!okKey(k)) { k = "mixed-" + (1000 + Date.now() % 9000) + "-sa"; try { localStorage.setItem("ab-map", k); } catch (e) {} } return k; })();
 export const setMap = (k, extra) => { if (!okKey(k)) return false; try { localStorage.setItem("ab-map", k); sessionStorage.removeItem("ab-map-join"); if (extra) sessionStorage.setItem("ab-map-go", JSON.stringify(extra)); } catch (e) {} const u = new URL(location.href); u.searchParams.delete("map"); location.href = u.toString(); return true; };
 export const SALT = (() => { try { return Math.min(6, +localStorage.getItem("ab-salt:" + MAPKEY) || 0); } catch (e) { return 0; } })();
 // a field that fails its walk test is made again with the next salt, so the same key still gives everyone the same field
 export const retryField = (to) => { const n = to != null ? to : SALT + 1; if (n > 6 || n === SALT || /[?&]noretry/.test(location.search)) return false; try { localStorage.setItem("ab-salt:" + MAPKEY, n); } catch (e) { return false; } location.reload(); return true; };
-const KEYN = [...MAPKEY.slice(0, -1)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
-export { THREE };
+export const PLANET = planetOf(MAPKEY), PL = PLANETS[PLANET];
+const KEYN = [...MAPKEY.split("-").slice(0, 3).join("-").slice(0, -1)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+export { THREE, PLANETS };
 export const U = 1 / .06;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -264,7 +265,8 @@ const CON = "#7d858a", CON2 = "#a1a7a8", STEEL = "#5f676d", DRAB = "#4f5a3c", DR
 export const WORLD = { x0: -160, x1: 160, z0: -190, z1: 150 };
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, fbm = (x, z) => noise2(x, z) * .65 + noise2(x * 2.1 + 5, z * 2.1 + 3) * .35;
 const NOX = (KEYN % 977) * 1.3, NOZ = ((KEYN >>> 10) % 991) * 1.7;   // every made field has its own hills
-const HK = KEYN ? (MAPKEY.startsWith("highlands-") ? 1.3 : .78) : 1, hillsRaw = (x, z) => 4 + HK * 17 * fbm(x * .011 + 3 + NOX, z * .011 + NOZ) + HK * 8 * fbm(x * .034 + 9 + NOX, z * .034 + NOZ) + Math.max(0, Math.hypot(x, z + 20) - 150) * .5 + clamp((-z - 40) / 150, 0, 1) * 7 + clamp((-x - 40) / 120, 0, 1) * 5;
+const HK = KEYN ? (MAPKEY.startsWith("highlands-") ? 1.3 : .78) : 1, hillsBase = (x, z) => 4 + HK * 17 * fbm(x * .011 + 3 + NOX, z * .011 + NOZ) + HK * 8 * fbm(x * .034 + 9 + NOX, z * .034 + NOZ) + Math.max(0, Math.hypot(x, z + 20) - 150) * .5 + clamp((-z - 40) / 150, 0, 1) * 7 + clamp((-x - 40) / 120, 0, 1) * 5;
+const hillsRaw = planetHills(hillsBase, MAPKEY);   // the planet's own hills: gentler on frost and jungle worlds, ledged on volcanic ones, dunes on arid ones
 const genDims = (model) => { try { const e = GEN.entry(model); return e ? [e.dims[0] / U, e.dims[1] / U, e.dims[2] / U] : null; } catch (e) { return null; } };
 export const PLAN = GEN ? planMap(MAPKEY, { hills: hillsRaw, salt: SALT, dims: genDims, isVeh: (t) => !!(GEN.TYPES[t] && GEN.TYPES[t].vehicle) }) : null;
 if (PLAN && PLAN.indoor) { hemi.intensity *= 2.2; fill.intensity *= 2.5; }   // under a deck the sun does not reach, so the soft light does the work
@@ -285,6 +287,13 @@ if (PLAN && MAPKEY.startsWith("highlands-")) { const at = (x, z) => { const i = 
     const W = 5, F = 6, x0 = Math.floor(Math.min(rd.ax, rd.bx) - W - F), x1 = Math.ceil(Math.max(rd.ax, rd.bx) + W + F), z0 = Math.floor(Math.min(rd.az, rd.bz) - W - F), z1 = Math.ceil(Math.max(rd.az, rd.bz) + W + F);
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const i = x - HX0, j = z - HZ0; if (i < 0 || j < 0 || i >= HW || j >= HD) continue; const t = clamp((x - rd.ax) * ux + (z - rd.az) * uz, 0, L), d = Math.hypot(x - (rd.ax + ux * t), z - (rd.az + uz * t)); if (d > W + F) continue;
       const w = d <= W ? 1 : 1 - (d - W) / F, kk = t | 0, f = t - kk, h = sm[kk] * (1 - f) + sm[Math.min(n, kk + 1)] * f; HM[j * HW + i] = HM[j * HW + i] * (1 - w * w * (3 - 2 * w)) + h * (w * w * (3 - 2 * w)); } } }
+/* Planets: low open ground is filled. Rivers (a mud bed under standing water you wade through), lava (nobody crosses it:
+   the roads are the bridges), ice and salt (both walkable). Never within a zone or the inner part of its blend, so no road, point, base or
+   built place is ever cut (only the outer edge of a blend, where the ground is the hills again). FLK is how far into a channel each metre is (0 to 1), FLS the bank height above it. */
+const FLK = new Float32Array(HW * HD), FLS = new Float32Array(HW * HD), FLD = { 1: 1.7, 2: 2.6, 3: .5, 4: .35 };
+if (PLAN && PLAN.fluid) { const FQ = PLAN.fluid, dep = FLD[FQ.code]; for (let j = 0; j < HD; j++) for (let i = 0; i < HW; i++) { const x = HX0 + i, z = HZ0 + j, k = j * HW + i, f = FQ.at(x, z, HM[k]); if (f <= 0) continue; const wm = zoneW(x, z)[0]; if (wm > .3) continue; FLK[k] = f * (1 - wm / .3); FLS[k] = HM[k]; HM[k] -= dep * FLK[k]; } }
+export const fluidAt = (x, z) => { if (!PLAN || !PLAN.fluid) return 0; const i = clamp(Math.round(x - HX0), 0, HW - 1), j = clamp(Math.round(z - HZ0), 0, HD - 1); return FLK[j * HW + i] > .3 ? PLAN.fluid.code : 0; };
+export const lavaAt = (x, z) => fluidAt(x, z) === 2;
 export function groundH(x, z) { const fx = clamp(x - HX0, 0, HW - 1.001), fz = clamp(z - HZ0, 0, HD - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * HW + i; return (HM[k] * (1 - u) + HM[k + 1] * u) * (1 - v) + (HM[k + HW] * (1 - u) + HM[k + HW + 1] * u) * v; }
 export const wild = (x, z) => 1 - zoneW(x, z)[0];   // 0 on built ground, 1 out in the hills
 export const slopeAt = (x, z) => Math.hypot(groundH(x + 1, z) - groundH(x - 1, z), groundH(x, z + 1) - groundH(x, z - 1)) / 2;
@@ -371,17 +380,18 @@ if (PLAN) for (const p of PLAN.prims) { const k = p[0], x = p[1], z = p[2], y = 
   else if (k === "lp") lampPost(x, z, p[3], p[4], undefined, undefined, y - .1); else if (k === "fb") fireBarrel(x, z, y - .05); }
 // the land itself
 { const N = 176, M = 184, g = new THREE.PlaneGeometry(440, 460, N, M).rotateX(-Math.PI / 2).translate(0, 0, -20).toNonIndexed(); g.deleteAttribute("uv"); const P = g.attributes.position, a = new Float32Array(P.count * 3), c2 = new THREE.Color();
-  const grass = ["#4f5a3c", "#5c6a40", "#66704a", "#55603a", "#4a5636"], rock = ["#6f6a62", "#7a756c", "#625d56"];
+  const grass = PL.ground || ["#4f5a3c", "#5c6a40", "#66704a", "#55603a", "#4a5636"], rock = PL.rock || ["#6f6a62", "#7a756c", "#625d56"], snowAt = PL.snow ?? 27, FLC = { 1: ["#3e3a2c", "#46402f"], 2: ["#2a1812", "#3a2016"], 3: ["#9fcbe8", "#b6d8ee"], 4: ["#ebe5d6", "#ddd6c4"] };
   for (let i = 0; i < P.count; i++) P.setY(i, groundH(P.getX(i), P.getZ(i)) - .04);
   for (let q = 0; q < P.count / 6; q++) { const i = q * 6, x = (P.getX(i) + P.getX(i + 1) + P.getX(i + 2) + P.getX(i + 4)) / 4, z = (P.getZ(i) + P.getZ(i + 1) + P.getZ(i + 2) + P.getZ(i + 4)) / 4, [wm, , , idx] = zoneW(x, z), h = groundH(x, z), s = slopeAt(x, z), n = noise2(x * .09, z * .09), n2 = noise2(x * .4 + 40, z * .4);
-    const sf = PLAN && PLAN.surface(x, z, n, n2);
-    if (sf) _c.set(sf);
+    const sf = PLAN && PLAN.surface(x, z, n, n2), fk = PLAN && PLAN.fluid ? FLK[clamp(Math.round(z - HZ0), 0, HD - 1) * HW + clamp(Math.round(x - HX0), 0, HW - 1)] : 0;
+    if (fk > .35) _c.set(FLC[PLAN.fluid.code][n2 > .5 ? 1 : 0]);
+    else if (sf) { _c.set(sf); if (PL.tint) _c.lerp(c2.set(PL.tint[0]), PL.tint[1]); }
     else if (!PLAN && idx === 1 && wm > .97) { _c.set(n2 > .75 ? "#33302e" : n > .5 ? "#454240" : "#3e3b39"); }
     else if (!PLAN && idx >= 4 && idx <= 6 && wm > .7) _c.set(n2 > .6 ? "#5c4c3a" : "#6c5a44");
     else if (wm > .9 && (!PLAN || Math.abs(x) < 34)) _c.set(!PLAN && idx >= 7 ? (n > .5 ? "#6a6458" : "#5e584c") : n > .5 ? "#64533f" : "#5c4c3a");
     else if (s > .8) _c.set(rock[Math.floor(n2 * 2.99)]);
-    else if (h > 27 + n * 6) _c.set(n2 > .3 ? "#cfd4d8" : "#aab0b6");
-    else { _c.set(grass[Math.floor(n * 4.99)]); if (n2 > .7) _c.lerp(c2.set("#7a7448"), .5); if (s > .55) _c.lerp(c2.set(rock[0]), .4); }
+    else if (h > snowAt + n * 6) _c.set(n2 > .3 ? "#e4e9ee" : "#c4ccd4");
+    else { _c.set(grass[Math.floor(n * 4.99)]); if (n2 > .7 && !PL.ground) _c.lerp(c2.set("#7a7448"), .5); if (fk > 0) _c.lerp(c2.set(FLC[PLAN.fluid.code][0]), fk * .8); if (s > .55) _c.lerp(c2.set(rock[0]), .4); }
     _c.multiplyScalar(.92 + hash2(x * 3.1, z * 2.7) * .16); for (let k = 0; k < 6; k++) a.set([_c.r, _c.g, _c.b], (i + k) * 3); }
   g.setAttribute("color", new THREE.BufferAttribute(a, 3)); g.computeVertexNormals(); geos.push(g); }
 
@@ -401,9 +411,18 @@ if (!PLAN) { const N = 208, g = new THREE.PlaneGeometry(104, 104, N, N).rotateX(
 if (PLAN) for (const [cx, cz, r] of PLAN.yards) { const N = Math.round(2 * r / .75), g = new THREE.PlaneGeometry(2 * r, 2 * r, N, N).rotateX(-Math.PI / 2).translate(cx, 0, cz).toNonIndexed(); g.deleteAttribute("uv"); const P = g.attributes.position, a = new Float32Array(P.count * 3);
   for (let i = 0; i < P.count; i++) P.setY(i, groundH(P.getX(i), P.getZ(i)));
   for (let q = 0; q < P.count / 6; q++) { const i = q * 6, x = (P.getX(i) + P.getX(i + 1) + P.getX(i + 2) + P.getX(i + 4)) / 4, z = (P.getZ(i) + P.getZ(i + 1) + P.getZ(i + 2) + P.getZ(i + 4)) / 4, n = noise2(x * .13, z * .13), n2 = noise2(x * .5 + 40, z * .5);
-    _c.set(PLAN.surface(x, z, n, n2) || "#5c4c3a"); if (n < .22) _c.multiplyScalar(.9); _c.multiplyScalar(.93 + hash2(x * 3.1, z * 2.7) * .14); for (let k = 0; k < 6; k++) a.set([_c.r, _c.g, _c.b], (i + k) * 3); }
+    _c.set(PLAN.surface(x, z, n, n2) || "#5c4c3a"); if (PL.tint) _c.lerp(new THREE.Color(PL.tint[0]), PL.tint[1]); if (n < .22) _c.multiplyScalar(.9); _c.multiplyScalar(.93 + hash2(x * 3.1, z * 2.7) * .14); for (let k = 0; k < 6; k++) a.set([_c.r, _c.g, _c.b], (i + k) * 3); }
   g.setAttribute("color", new THREE.BufferAttribute(a, 3)); g.computeVertexNormals(); geos.push(g); }
 
+// the surface of a river or a lava channel, a metre or so below its banks, one quad per metre of channel
+if (PLAN && PLAN.fluid && (PLAN.fluid.code === 1 || PLAN.fluid.code === 2)) { const lava = PLAN.fluid.code === 2, off = lava ? 1.5 : .6, pos = [], col = [], lit = [], cA = new THREE.Color(lava ? "#ff7a22" : "#3d6470"), cB = new THREE.Color(lava ? "#ffb040" : "#4e7c86");
+  const sh = (i, j) => { const k = j * HW + i; return FLS[k] ? FLS[k] - off : HM[k] + .2; };
+  for (let j = 0; j < HD - 1; j++) for (let i = 0; i < HW - 1; i++) { const k = j * HW + i; if (FLK[k] < .2 && FLK[k + 1] < .2 && FLK[k + HW] < .2 && FLK[k + HW + 1] < .2) continue; const x = HX0 + i, z = HZ0 + j, q = [[i, j], [i + 1, j + 1], [i + 1, j], [i, j], [i, j + 1], [i + 1, j + 1]], t = noise2(x * .3, z * .3);
+    _c.copy(cA).lerp(cB, t); if (lava) _c.multiplyScalar(1.1 + t * .8); for (const [a, b] of q) { pos.push(HX0 + a, sh(a, b), HZ0 + b); col.push(_c.r, _c.g, _c.b); }
+    if (lava && FLK[k] > .8 && (i % 18) === 0 && (j % 18) === 0) lit.push([x, FLS[k] - off, z]); }
+  if (pos.length) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, lava ? new THREE.MeshBasicMaterial({ vertexColors: true }) : flatToon); m.scale.setScalar(U); m.receiveShadow = !lava; scene.add(m); }
+  for (const [x, y, z] of lit.slice(0, 40)) lamp(x, y + 1.2, z, "#ff6a1a", 900, { flicker: .3 }); }
 const world = new THREE.Mesh(mergeGeometries(geos), flatToon); world.scale.setScalar(U); world.castShadow = world.receiveShadow = true; scene.add(world);
 export const ROOFS = roofGeos.length ? new THREE.Mesh(mergeGeometries(roofGeos), flatToon) : null; if (ROOFS) { ROOFS.scale.setScalar(U); ROOFS.castShadow = ROOFS.receiveShadow = true; scene.add(ROOFS); }   // the roofs of the objective halls, hidden when you look down from the battle map
 { const m = new THREE.Mesh(mergeGeometries(glowGeos), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.8, 1.8, .7) })); m.scale.setScalar(U); scene.add(m); }
@@ -412,15 +431,17 @@ for (const b of BULBS) { const m = new THREE.Mesh(new THREE.BoxGeometry(b.s[0] *
 
 // sky: a dusk dome with a ringed giant, carried along with the camera
 const sky = new THREE.Group(); sky.scale.setScalar(U); scene.add(sky);
-{ const g = new THREE.SphereGeometry(600, 24, 14), a = [], P = g.attributes.position, stops = [[-.2, "#7c3a1e"], [0, "#d98a4a"], [.08, "#b0603a"], [.28, "#6a3a4a"], [.55, "#3e3a62"], [1, "#1a1826"]], c2 = new THREE.Color();
+{ const g = new THREE.SphereGeometry(600, 24, 14), a = [], P = g.attributes.position, stops = PL.sky || [[-.2, "#7c3a1e"], [0, "#d98a4a"], [.08, "#b0603a"], [.28, "#6a3a4a"], [.55, "#3e3a62"], [1, "#1a1826"]], c2 = new THREE.Color();
   for (let i = 0; i < P.count; i++) { const t = P.getY(i) / 600; let k = 0; while (k < stops.length - 2 && t > stops[k + 1][0]) k++; _c.set(stops[k][1]); c2.set(stops[k + 1][1]); _c.lerp(c2, clamp((t - stops[k][0]) / (stops[k + 1][0] - stops[k][0]), 0, 1)); a.push(_c.r, _c.g, _c.b); }
   g.setAttribute("color", new THREE.Float32BufferAttribute(a, 3)); sky.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
   const giant = new THREE.Group(); giant.position.set(-300, 225, -420); giant.scale.setScalar(1.5); giant.lookAt(0, 0, 0);
-  giant.add(new THREE.Mesh(new THREE.CircleGeometry(56, 40), new THREE.MeshBasicMaterial({ color: "#c9b392" })));
-  for (const [y, w, h, c] of [[11, 100, 8, "#ad9677"], [-17, 84, 5, "#917b5f"], [30, 70, 4, "#b9a582"]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c })); m.position.set(0, y, .5); giant.add(m); }
+  giant.add(new THREE.Mesh(new THREE.CircleGeometry(56, 40), new THREE.MeshBasicMaterial({ color: PL.giant ? PL.giant[0] : "#c9b392" })));
+  for (const [y, w, h, c] of PL.giant ? [[11, 100, 8, PL.giant[1]], [-17, 84, 5, PL.giant[1]], [30, 70, 4, PL.giant[0]]] : [[11, 100, 8, "#ad9677"], [-17, 84, 5, "#917b5f"], [30, 70, 4, "#b9a582"]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c })); m.position.set(0, y, .5); giant.add(m); }
   const ring = new THREE.Mesh(new THREE.RingGeometry(72, 90, 48), new THREE.MeshBasicMaterial({ color: "#f4ead2", side: THREE.DoubleSide })); ring.rotation.x = 1.25; ring.rotation.y = .3; giant.add(ring);
   const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(16, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.4, 1) })); sunDisc.position.copy(sun.position).normalize().multiplyScalar(585); sunDisc.scale.setScalar(1.5); sunDisc.lookAt(0, 0, 0); sky.add(sunDisc);
   sky.add(giant); }
+// the planet's air: the colour of the haze, the sun and the sky light
+if (PL.fog) { post.uniforms.fogCol.value.set(...PL.fog); post.uniforms.sunCol.value.set(...PL.sun); hemi.color.set(PL.hemi[0]); hemi.groundColor.set(PL.hemi[1]); }
 
 /* ---------- collision helpers (metres) ---------- */
 export function hitsBox(x, y, z, h, b, r) { return x + r > b.min[0] && x - r < b.max[0] && y + h > b.min[1] && y < b.max[1] && z + r > b.min[2] && z - r < b.max[2]; }
@@ -529,13 +550,13 @@ if (NAT) { const R2 = seeded(9173), clear = (x, z, r) => free(x, groundH(x, z) +
     if (!clear(x, z, .6)) continue; const t = NAT.tree(sp, PLAN ? sp + Math.floor(R2() * 5) : sp + x + "|" + z, sc), gh = groundH(x, z); put(t.bark, NAT.barkSway, x, z); put(t.leaves, NAT.leafSway, x, z);
     const r = Math.max(.22, t.trunkR / U); BOXES.push({ min: [x - r, gh - .5, z - r], max: [x + r, gh + 4.5, z + r] }); SOL.addSolid({ x: x * U, z: z * U, yaw: 0, w: r * U, d: r * U, h: 80 }); }
   if (PLAN) PLAN.bushes.forEach(([kind, x, z, sc, dy], i) => { const b = NAT.bush(kind, "pb" + (i % 9), sc); put(b.leaves, NAT.leafSway, x, z, 0, true, dy); put(b.bark, NAT.barkSway, x, z, 0, true, dy); });
-  if (PLAN) PLAN.rocks.forEach(([x, z, size], i) => { const o = NAT.rock("pr" + (i % 7), size, .25); put(o.geo, flatToon, x, z, R2() * 6.28); });
+  if (PLAN) PLAN.rocks.filter(([x, z]) => !fluidAt(x, z)).forEach(([x, z, size], i) => { const o = NAT.rock("pr" + (i % 7), size, .25); put(o.geo, flatToon, x, z, R2() * 6.28); });
   let n = 0, guard = 0; while (n < 26 * BIG && guard++ < 20000) { const [x, z] = inYard(); if (!isDirt(x, z) || !clear(x, z, .9)) continue; n++; const b = NAT.bush(["dry", "dry", "leafy", "nettle", "round", "fern"][Math.floor(R2() * 6)], "b" + (PLAN ? n % 12 : n), .8 + R2() * .5); put(b.leaves, NAT.leafSway, x, z); put(b.bark, NAT.barkSway, x, z); }
   n = 0; guard = 0; while (n < 22 * BIG && guard++ < 20000) { const [x, z] = inYard(); if (!isDirt(x, z) || !clear(x, z, .7)) continue; n++; const k = R2(), o = k < .7 ? NAT.rock("r" + n, 4 + R2() * 9, .25) : k < .85 ? NAT.log("l" + n, .8) : NAT.stump("s" + n, .9); put(o.geo, flatToon, x, z, R2() * 6.28); }
   heapOut();
   // the forest on the hills: a few kinds of tree, each drawn many times over
-  { const kinds = [["pine", 1], ["pine", 1.25], ["fir", 1], ["fir", 1.3], ["birch", .9], ["dead", 1], ["pine", .8]], vars = kinds.map(([sp, sc], i) => NAT.tree(sp, "forest" + i, sc)), lists = vars.map(() => []), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = V3(0, 1, 0); let got = 0, tries = 0;
-    while (got < 340 && tries++ < 40000) { const x = -205 + R2() * 410, z = -235 + R2() * 430; if (wild(x, z) < .62 || slopeAt(x, z) > .85 || noise2(x * .028 + 50, z * .028) < .36 + R2() * .2 || groundH(x, z) > 30) continue; const k = Math.floor(R2() * vars.length), gh = groundH(x, z); lists[k].push([x, gh, z, R2() * 6.28, .8 + R2() * .5]); got++;
+  { const kinds = PL.trees || [["pine", 1], ["pine", 1.25], ["fir", 1], ["fir", 1.3], ["birch", .9], ["dead", 1], ["pine", .8]], FOREST = Math.round(340 * (PL.forest ?? 1)), vars = kinds.map(([sp, sc], i) => NAT.tree(sp, "forest" + i, sc)), lists = vars.map(() => []), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = V3(0, 1, 0); let got = 0, tries = 0;
+    while (got < FOREST && tries++ < 60000) { const x = -205 + R2() * 410, z = -235 + R2() * 430; if (fluidAt(x, z) || wild(x, z) < .62 || slopeAt(x, z) > .85 || noise2(x * .028 + 50, z * .028) < (FOREST > 400 ? .12 : .36) + R2() * .2 || groundH(x, z) > (FOREST > 400 ? 70 : 30)) continue; const k = Math.floor(R2() * vars.length), gh = groundH(x, z); lists[k].push([x, gh, z, R2() * 6.28, .8 + R2() * .5]); got++;
       if (x > WORLD.x0 && x < WORLD.x1 && z > WORLD.z0 && z < WORLD.z1) { const r = .3; BOXES.push({ min: [x - r, gh - 1, z - r], max: [x + r, gh + 5, z + r] }); SOL.addSolid({ x: x * U, z: z * U, yaw: 0, w: r * U, d: r * U, h: 80 }); } }
     vars.forEach((t, k) => { for (const [geo, mat] of [[t.bark, NAT.barkSway], [t.leaves, NAT.leafSway]]) { if (!geo || !lists[k].length) continue; const im = new THREE.InstancedMesh(geo, mat, lists[k].length);
       lists[k].forEach(([x, y, z, rot, sc], i) => { M4.compose(V3(x * U, y * U, z * U), Q.setFromAxisAngle(UP, rot), V3(sc, sc, sc)); im.setMatrixAt(i, M4); }); im.castShadow = im.receiveShadow = true; im.customDepthMaterial = NAT.depth(); im.frustumCulled = false; if (mat === NAT.leafSway) im.layers.set(3); scene.add(im); } });
@@ -543,9 +564,10 @@ if (NAT) { const R2 = seeded(9173), clear = (x, z, r) => free(x, groundH(x, z) +
     rocks.forEach((o, k) => { if (!rl[k].length) return; const im = new THREE.InstancedMesh(o.geo, flatToon, rl[k].length); rl[k].forEach(([x, y, z, rot, sc], i) => { M4.compose(V3(x * U, y * U, z * U), Q.setFromAxisAngle(UP, rot), V3(sc, sc, sc)); im.setMatrixAt(i, M4); }); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im); }); }
   // grass grows where the ground is dirt, thicker in patches and along the foot of things
   const spots = { dry: [], tall: [], meadow: [], flowers: [], litter: [] }; let tries = 0, got = 0;
-  while (got < 2300 * (PLAN ? 2.4 : 1) && tries++ < 90000) { const [x, z] = inYard(); if (!isDirt(x, z)) continue; const patch = noise2(x * .09 + 7, z * .09 + 3); if (patch < .34 + R2() * .22) continue; if (!free(x, groundH(x, z) + .02, z, .4, .12)) continue;
+  const GRASS = PL.grass ?? 1;
+  while (got < 2300 * (PLAN ? 2.4 : 1) * GRASS && tries++ < 90000) { const [x, z] = inYard(); if (!isDirt(x, z)) continue; const patch = noise2(x * .09 + 7, z * .09 + 3); if (patch < .34 + R2() * .22) continue; if (!free(x, groundH(x, z) + .02, z, .4, .12)) continue;
     const k = noise2(x * .21 + 90, z * .21), kind = k > .82 ? "tall" : k < .25 ? "meadow" : R2() < .05 ? "flowers" : "dry"; spots[kind].push([x * U, groundH(x, z) * U, z * U, .7 + R2() * .8, got]); got++; }
-  for (let i = 0, n = 0; i < 30000 && n < 2600; i++) { const x = WORLD.x0 + R2() * 320, z = WORLD.z0 + R2() * 340; if (wild(x, z) < .35 || noise2(x * .07 + 7, z * .07 + 3) < .4 + R2() * .2 || slopeAt(x, z) > .8 || groundH(x, z) > 28) continue; const k = noise2(x * .2 + 90, z * .2); spots[k > .8 ? "tall" : k < .3 ? "meadow" : R2() < .06 ? "flowers" : "dry"].push([x * U, groundH(x, z) * U, z * U, .8 + R2() * .9, 5000 + n]); n++; }
+  for (let i = 0, n = 0; i < 30000 && n < 2600 * GRASS; i++) { const x = WORLD.x0 + R2() * 320, z = WORLD.z0 + R2() * 340; if (fluidAt(x, z) || wild(x, z) < .35 || noise2(x * .07 + 7, z * .07 + 3) < .4 + R2() * .2 || slopeAt(x, z) > .8 || groundH(x, z) > 28) continue; const k = noise2(x * .2 + 90, z * .2); spots[k > .8 ? "tall" : k < .3 ? "meadow" : R2() < .06 ? "flowers" : "dry"].push([x * U, groundH(x, z) * U, z * U, .8 + R2() * .9, 5000 + n]); n++; }
   for (let i = 0; i < 420 * BIG; i++) { const [x, z] = inYard(); if (free(x, groundH(x, z) + .02, z, .4, .1)) spots.litter.push([x * U, groundH(x, z) * U + .5, z * U, 1, i]); }
   for (const kind in spots) { const g = NAT.cover(spots[kind], kind); if (!g) continue; const m = new THREE.Mesh(g, NAT.leafSway); m.scale.y = kind === "litter" ? 1 : .5; m.receiveShadow = true; m.frustumCulled = false; m.layers.set(3); scene.add(m); }
 }

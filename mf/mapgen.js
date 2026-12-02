@@ -24,6 +24,35 @@ const BOXCOL = [RUST, "#3f6f9a", DRAB, STEEL, "#c9733a", "#8a3a2a", "#b9a582"];
 // a field made in the editor, read back from this browser's library by its number
 const DESIGN = (id) => { try { const d = JSON.parse(localStorage.getItem("ab-maps") || "{}")[id]; return d && Array.isArray(d.pts) && d.pts.length && [...new Set(d.pts.map((p) => p.s))].sort().every((s, i) => s === i) ? d : null; } catch (e) { return null; } };
 export const THEMES = { custom: "Custom field", highlands: "Highlands", colony: "Frontier colony", city: "City blocks", ship: "Ship boarding", mixed: "Mixed country", town: "Town", works: "Works", airfield: "Airfield", farm: "Farmland" };
+/* Planets: the same field on another world. The key takes the planet as an optional last part, "highlands-303-la-frost".
+   The planet never changes the seed, so the points, roads and districts stay where they were. It changes the shape and
+   colour of the ground, fills low ground with ice, lava, rivers or salt, grows its own plants and rocks, and sets the
+   sky and the weather. The rules follow the Roblox generator (vault: Roblox Map Generator, Planets).
+   fluid: [kind (1 river, 2 lava, 3 ice, 4 salt), half width of a channel in noise, share of the open ground lower than its top] */
+export const PLANETS = {
+  temperate: { name: "Temperate", amp: 1 },
+  frost: { name: "Frost", amp: .8, fluid: [3, .13, .5], weather: "snow", forest: .55, trees: [["pine", 1], ["fir", 1.2], ["pine", .8], ["fir", .9]], grass: .08, snow: 12,
+    ground: ["#d6dce3", "#cdd4dc", "#e2e7ed", "#c4ccd6", "#dce2e8"], rock: ["#7a8592", "#88929e", "#6c7581"], tint: ["#e6ecf2", .5], fl: "#9fcbe8",
+    sky: [[-.2, "#56667c"], [0, "#c6d3e2"], [.08, "#b0c0d2"], [.28, "#8698b0"], [.55, "#506486"], [1, "#1a2234"]], fog: [.7, .77, .86], sun: [.9, .95, 1], hemi: ["#a4b6d0", "#56606c"], giant: ["#b8c8d8", "#9aacbe"] },
+  volcanic: { name: "Volcanic", amp: 1.05, terrace: 3, fluid: [2, .11, .45], weather: "storm", forest: .12, trees: [["dead", 1], ["dead", .8]], grass: 0, snow: 1e9,
+    ground: ["#3a3634", "#433e3b", "#4b4541", "#35302e", "#2e2a29"], rock: ["#2a282a", "#343134", "#242225"], tint: ["#3a3532", .55], fl: "#ff6a1a",
+    sky: [[-.2, "#3a1408"], [0, "#c8501e"], [.08, "#8a3418"], [.28, "#4a2224"], [.55, "#2a1a22"], [1, "#100a0e"]], fog: [.46, .24, .18], sun: [1, .42, .2], hemi: ["#8a5a4a", "#2a1410"], giant: ["#c86a3a", "#8a3a22"] },
+  jungle: { name: "Jungle", amp: .8, fluid: [1, .13, .5], weather: "rain", forest: 4.5, trees: [["oak", 1.35], ["oak", 1.65], ["birch", 1.25], ["oak", 1.1], ["fir", 1.45]], grass: 1.6, snow: 1e9,
+    ground: ["#3c5a2a", "#45662e", "#355024", "#4e6e34", "#2f4a22"], rock: ["#5a604c", "#666c56", "#4e5444"], tint: ["#4a5a30", .3], fl: "#4a6a5e",
+    sky: [[-.2, "#2a3a2a"], [0, "#a8b89a"], [.08, "#8aa088"], [.28, "#5a7a6a"], [.55, "#34504a"], [1, "#142420"]], fog: [.42, .52, .44], sun: [.95, .9, .7], hemi: ["#8aa88a", "#2a3420"], giant: ["#a8c8a0", "#6a8a6a"] },
+  arid: { name: "Arid", amp: 1, dune: 1, fluid: [4, .15, .42], weather: "clear", forest: .06, trees: [["dead", .9]], grass: .3, snow: 1e9,
+    ground: ["#c8a878", "#d2b282", "#bfa070", "#d8ba8a", "#b89868"], rock: ["#a8774e", "#b5845a", "#966844"], tint: ["#c4a070", .4], fl: "#ebe5d6",
+    sky: [[-.2, "#8a5a3a"], [0, "#f0c890"], [.08, "#e0b07a"], [.28, "#b08a7a"], [.55, "#6a6a8a"], [1, "#22243a"]], fog: [.78, .62, .46], sun: [1, .72, .45], hemi: ["#c8a888", "#5a4030"], giant: ["#e0c090", "#b08a5a"] } };
+export const planetOf = (key) => { const p = String(key || "").split("-")[3]; return PLANETS[p] ? p : "temperate"; };
+// smooth value noise from a seed, for the planet layer only (so the field's own draws are never touched)
+const vnoise = (seed) => { const hh = (i, j) => { let h = (Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ seed) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  return (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = sm(x - i), v = sm(z - j); return lerp(lerp(hh(i, j), hh(i + 1, j), u), lerp(hh(i, j + 1), hh(i + 1, j + 1), u), v); }; };
+// the planet's hills: taller or gentler, stepped into ledges on volcanic worlds, rippled into dunes on arid ones
+export function planetHills(hills, key) { const pl = PLANETS[planetOf(key)]; if (planetOf(key) === "temperate") return hills; const n = vnoise(hashStr(key.split("-").slice(0, 3).join("-")) ^ 0x2545f491);
+  return (x, z) => { let h = 4 + (hills(x, z) - 4) * pl.amp;
+    if (pl.terrace) { const t = h / pl.terrace, k = Math.floor(t), f = t - k; h = (k + sm(clamp((f - .35) / .3, 0, 1))) * pl.terrace * .7 + h * .3; }
+    if (pl.dune) h += .9 * Math.sin((x * .8 + z * .35) * .19 + n(x / 23, z / 23) * 5) + .6 * n(x / 9, z / 9);
+    return h; }; }
 /* front: what stands along the streets. yard: what fills the ground behind. veh: what is parked or wrecked.
    wall: what leans against buildings. open: what is dropped on open ground. sq: what stands round the square. */
 const KITS = {
@@ -52,7 +81,8 @@ const MIX = { highlands: ["works", "town", "farm", "airfield", "works", "town"],
 
 export function planMap(key, api) {
   const kp = key.split("-"), DZ = kp[0] === "custom" ? DESIGN(kp[1]) : null, theme = THEMES[kp[0]] ? (kp[0] === "custom" && !DZ ? "colony" : kp[0]) : "mixed", size = (kp[2] || "sa")[0], flip = (kp[2] || "sa")[1] === "d", R = rng(hashStr(kp[0] + "-" + kp[1] + "-" + size + (api.salt ? "~" + api.salt : ""))), wear = R.range(.25, .7);
-  const plan = { key, theme, zones: [], sites: [], districts: [], roads: [], prims: [], gens: [], trees: [], bushes: [], rocks: [], paint: [], yards: [], halls: [], lit: 0 };   // halls: the roofed buildings, [x0, z0, x1, z1, height], which no mech may enter
+  const PLN = planetOf(key), PL = PLANETS[PLN];
+  const plan = { key, theme, planet: PLN, weather: PL.weather || "", zones: [], sites: [], districts: [], roads: [], prims: [], gens: [], trees: [], bushes: [], rocks: [], paint: [], yards: [], halls: [], lit: 0 };   // halls: the roofed buildings, [x0, z0, x1, z1, height], which no mech may enter
   const P = plan.prims, occ = [], keep = [], count = {}, HIGH = theme === "highlands", COLONY = theme === "colony", CITY = theme === "city" || COLONY, URB = CITY, SHIP = theme === "ship", CUSTOM = theme === "custom", FLAT = CITY || SHIP || CUSTOM, mz = (z) => ((kp[2] || "sa")[1] === "d" ? -42 - z : z); plan.indoor = SHIP;   // City blocks and Ship boarding are built on level ground for pilots: see the urban layer below
   const fits = (x0, z0, x1, z1, m = 0, lists = [occ, keep]) => { if (CUSTOM) return true; for (const L of lists) for (const o of L) if (x0 - m < o[2] && x1 + m > o[0] && z0 - m < o[3] && z1 + m > o[1]) return false; return true; };
   const S = (x, z, w, h, d, col, o, dy = 0) => P.push(["s", x, z, w, h, d, col, o || { stripe: false, base: col, cap: col }, dy]), D = (x, z, w, h, d, col, dy = 0, roof = 0) => P.push(["d", x, z, w, h, d, col, dy, roof]), G = (x, z, w, h, d, dy = 0) => P.push(["g", x, z, w, h, d, dy]);
@@ -458,6 +488,42 @@ export function planMap(key, api) {
       default: return n2 > .66 ? "#63603e" : ["#5c4c3a", "#64533f", "#6c5a44", "#544636", "#4f4434"][Math.floor(n * 4.99)]; } };
   if (SHIP) { plan.trees.length = 0; plan.bushes.length = 0; plan.rocks.length = 0; }
   plan.soft = (x, z) => { if (SHIP) return false; const p = plan.kindAt(x, z); return !!p && (p.k === "dirt" || p.k === "grass") && !p.road; };   // where grass and brush may grow inside a built place
+  /* ---------- the planet: low ground filled with ice, lava, rivers or salt, and the planet's own pieces ----------
+     Its own random numbers, so the field underneath is the same field on every world. Nothing here goes near a road,
+     a point, a base or a built place: the ground has to be open (out of every zone's blend). */
+  if (PL.fluid && !SHIP && !CUSTOM) { const [code, fw, share] = PL.fluid, n = vnoise(hashStr(kp[0] + "-" + kp[1] + "-" + size) ^ 0x5f3759df), hs = [];
+    for (let z = -180; z <= 140; z += 8) for (let x = -150; x <= 150; x += 8) hs.push(api.hills(x, z)); hs.sort((a, b) => a - b); const top = hs[Math.floor(hs.length * share)];
+    plan.fluid = { code, top, at: (x, z, h) => { if (h > top + 1.5) return 0; const f = n(x / 34, z / 34) * .65 + n(x / 15 + 9, z / 15 + 4) * .35, d = Math.abs(f - .5); if (d >= fw) return 0; return sm(1 - d / fw) * clamp((top + 1.5 - h) / 2.5, 0, 1); } }; }
+  if (PLN !== "temperate" && !SHIP && !CUSTOM) { const Q = rng(hashStr(kp[0] + "-" + kp[1] + "-" + size + "~" + PLN + (api.salt ? "~" + api.salt : ""))), A = (W0) => (W0 === undefined ? 1 : W0) * (size === "s" ? .75 : size === "l" ? 1.2 : 1);
+    const open = (x, z, m) => { if (x < -150 || x > 150 || z < -184 || z > 144) return false; for (const Z of plan.zones) if (Math.hypot(Math.max(Z[0] - x, 0, x - Z[2]), Math.max(Z[1] - z, 0, z - Z[3])) < Z[5] + m) return false; return !(plan.fluid && plan.fluid.at(x, z, api.hills(x, z)) > 0); };
+    const roadD = (x, z) => { let b = 1e9, w = 0; for (const rd of plan.roads) { const dx = rd.bx - rd.ax, dz = rd.bz - rd.az, l2 = dx * dx + dz * dz || 1, t = clamp(((x - rd.ax) * dx + (z - rd.az) * dz) / l2, 0, 1), d = Math.hypot(x - (rd.ax + dx * t), z - (rd.az + dz * t)); if (d < b) { b = d; w = rd.hw; } } return [b, w]; };
+    const clearOf = (x, z, hw, hd) => fits(x - hw, z - hd, x + hw, z + hd, 1.5) && plan.districts.every((d) => Math.hypot(x - d.x, z - d.z) > d.r + 3 + Math.max(hw, hd));
+    const take = (x, z, hw, hd) => occ.push([x - hw, z - hd, x + hw, z + hd]);
+    // a spot out on the open ground
+    const spot = (n, m, hw, hd, f) => { let got = 0; for (let t = 0; t < n * 40 && got < n; t++) { const x = Q.range(-148, 148), z = Q.range(-182, 142); if (!open(x, z, m) || !clearOf(x, z, hw, hd)) continue; if (f(x, z) !== false) { take(x, z, hw, hd); got++; } } };
+    // a spot beside a road, turned to run along it, its near side well clear of the lane
+    const side = (n, gap, len, f) => { let got = 0; if (!plan.roads.length) return; for (let t = 0; t < n * 40 && got < n; t++) { const rd = Q.pick(plan.roads), L = Math.hypot(rd.bx - rd.ax, rd.bz - rd.az); if (L < len + 2) continue; const u = Q.range(.1, .9), ux = (rd.bx - rd.ax) / L, uz = (rd.bz - rd.az) / L, sd = Q.sign(), off = rd.hw + gap;
+        const x = rd.ax + ux * u * L - uz * sd * off, z = rd.az + uz * u * L + ux * sd * off, az = Math.abs(uz) > Math.abs(ux), hw = az ? 1.2 : len / 2 + 1, hd = az ? len / 2 + 1 : 1.2, ex = az ? 0 : len / 2, ez = az ? len / 2 : 0;
+        if (x < -148 || x > 148 || z < -182 || z > 142 || Math.min(roadD(x, z)[0], roadD(x - ex, z - ez)[0], roadD(x + ex, z + ez)[0]) < rd.hw + gap - 1 || !clearOf(x, z, hw, hd) || (plan.fluid && plan.fluid.at(x, z, api.hills(x, z)) > 0)) continue; f(x, z, az); take(x, z, hw, hd); got++; } };
+    const bar = (x, z, az, len, h, d, col, dy = 0) => S(x, z, az ? d : len, h, az ? len : d, col, null, dy);
+    if (PLN === "frost") {
+      spot(A(16), 4, 3, 3, (x, z) => { const r = Q.range(1.1, 2.2), h = Q.range(6, 13); P.push(["cy", x, z, r, h, "#b9d6ea", 0, 1, 6]); P.push(["cy", x, z, r * .55, h * .45, "#d6eaf6", h, 1, 6]); if (Q.chance(.6)) P.push(["cy", x + r + .8, z - .6, r * .5, h * .45, "#a8cce4", 0, 1, 6]); });   // ice spires
+      side(A(10), 5, 10, (x, z, az) => { const len = Q.range(7, 11); bar(x, z, az, len, Q.range(4, 5.5), .9, "#a9cfe6"); bar(x, z, az, len + .4, .3, 1.3, "#e8f0f6", 4); });   // ice shelves: wall-run faces beside the lanes
+      side(A(22), 3, 6, (x, z, az) => bar(x, z, az, Q.range(4, 7), Q.range(.7, 1.2), Q.range(1.6, 2.4), "#eef3f8"));   // snow drifts: low cover a Titan steps over
+    } else if (PLN === "volcanic") {
+      spot(A(10), 4, 4, 4, (x, z) => { const n = Q.int(5, 9); for (let i = 0; i < n; i++) { const a = i * 2.39, rr = Math.sqrt(i) * 1.6; P.push(["cy", x + Math.cos(a) * rr, z + Math.sin(a) * rr, Q.range(.8, 1.2), 1.4 + (n - i) * Q.range(.8, 1.1), Q.pick(["#2f2c2e", "#38343a", "#2a2729"]), 0, 1, 6]); } });   // basalt columns: a stair of hexes to climb
+      spot(A(14), 3, 2, 2, (x, z) => { P.push(["cy", x, z, 1.6, .7, "#262325", 0, 1, 7]); P.push(["g", x, z, 1.4, .1, 1.4, .72]); P.push(["li", x, z, 1.2]); });   // vents
+      side(A(14), 4, 6, (x, z, az) => { bar(x, z, az, Q.range(3, 5), Q.range(5, 8), .8, "#1c1a22"); bar(x + (az ? 0 : 1.2), z + (az ? 1.2 : 0), az, 2, Q.range(2.5, 4), .9, "#24212a"); });   // obsidian shards: wall-run faces
+    } else if (PLN === "jungle") {
+      spot(A(28), 2, 1, 1, (x, z) => { plan.trees.push([Q.pick(["oak", "oak", "birch"]), x, z, Q.range(1.2, 1.7)]); });
+      side(A(60), 4, 2, (x, z) => { plan.trees.push([Q.pick(["oak", "birch"]), x, z, Q.range(1, 1.4)]); });
+      for (let i = 0; i < A(140); i++) { const x = Q.range(-148, 148), z = Q.range(-182, 142); if (open(x, z, -4)) plan.bushes.push([Q.pick(["fern", "fern", "leafy"]), x, z, Q.range(1.2, 2), 0]); }   // ferns
+      side(A(10), 3.5, 8, (x, z, az) => { bar(x, z, az, Q.range(6, 9), .9, 1, "#4a3a28"); bar(x, z, az, 1.4, 1.3, 1.6, "#3a2c1e"); });   // fallen logs
+      side(A(8), 4, 6, (x, z, az) => { bar(x, z, az, Q.range(4, 6), 2.6, 1.2, "#3e3122"); bar(x + (az ? 1.2 : 0), z + (az ? 0 : 1.2), az, 2, 1.4, 1.2, "#47382a"); });   // giant roots
+    } else if (PLN === "arid") {
+      spot(A(18), 4, 3, 3, (x, z) => { const h1 = Q.range(3, 5), h2 = Q.range(2.5, 4); P.push(["cy", x, z, 2.2, h1, "#b5845a", 0, 1, 7]); P.push(["cy", x, z, 1.5, h2, "#c49468", h1, 1, 7]); P.push(["cy", x, z, 2.5, .8, "#a8774e", h1 + h2, 1, 7]); });   // hoodoos: perches
+      spot(A(3), 6, 9, 6, (x, z) => { dropship(x, z); for (let k = 0; k < 4; k++) P.push(["d", x + Q.range(-9, 9), z + Q.range(-6, 6), Q.range(.6, 2), Q.range(.2, .6), Q.range(.6, 2), "#5f676d"]); });   // a crashed dropship
+    } }
   /* Highlands: a point's district can come out ringed shut by its own buildings and props, so the roads lead up to it
      but a mech cannot get in, and the field used to be thrown away and built again, up to six times over. Instead,
      where a road enters an open (unroofed) point, a lane wide enough for a mech is cleared through the district. */
