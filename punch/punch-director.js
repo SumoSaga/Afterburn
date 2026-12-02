@@ -17,9 +17,10 @@
   const fresh = () => ({ start: false, lead: 0, nearWin: false, nearLoss: false, over: null, owners: null, meter: 0, dead: 0, ride: null, vehAlive: new WeakMap(), sqDead: new WeakMap(), chat: 4 + rnd() * 4, thunder: 10 + rnd() * 15, far: 8 + rnd() * 10 });
 
   /* ---------- ambience: beds that run the whole time ---------- */
-  function ambience(dt) { const want = { amb_wind: 1 }, w = M.CFG && M.CFG.weather, pos = {};   // outdoors is wind and weather only: no hum unless you are standing at the refinery
-    if (w === "rain" || w === "storm") want.amb_rain = w === "storm" ? 1.2 : 1; if (w === "storm" || w === "overcast") want.amb_wind = 1.5;
-    if ((gustT -= dt) <= 0) { gustT = 2.5 + rnd() * 5; gust = .55 + rnd() * .9; } want.amb_wind *= gust;   // the wind comes and goes
+  // one bed per weather (P97 sound pass); the wind beds come and go in gusts. No hum unless you are standing at the refinery.
+  const WX = { clear: { amb_wind: 1 }, overcast: { amb_wind_overcast: 1 }, fog: { amb_fog: 1, amb_wind: .35 }, rain: { amb_rain: 1, amb_wind: .7 }, storm: { amb_storm: 1 }, snow: { amb_snow: 1 } };
+  function ambience(dt) { const w = (root.__mf && root.__mf.WEATHER && root.__mf.WEATHER.state.weather) || (M.CFG && M.CFG.weather) || "clear", want = Object.assign({}, WX[w] || WX.clear), pos = {};
+    if ((gustT -= dt) <= 0) { gustT = 2.5 + rnd() * 5; gust = .55 + rnd() * .9; } for (const k of ["amb_wind", "amb_wind_overcast", "amb_snow"]) if (want[k]) want[k] *= gust;
     const ref = (M.POINTS || []).find((p) => /refiner/i.test(p.label || "")); if (ref && M.started) { want.amb_refinery = 1; pos.amb_refinery = [ref.x, 3, ref.z]; }
     for (const k in want) { if (!beds[k] || !beds[k].live) beds[k] = PUNCH.loop(k, { gain: 0 }); beds[k].set({ gain: want[k] * (M.started ? 1 : .6), pos: pos[k] }); }
     for (const k in beds) if (!(k in want) && beds[k].live) { beds[k].stop(1.5); }
@@ -111,13 +112,32 @@
       fo.air = 0;
       if (P.sliding) { if (!fo.slid) sfx("fs_slide", { gain: Math.max(.6, Math.min(1.2, hs / 10)) }); fo.slid = true; fo.walk = 0; }
       else { fo.slid = false; if (hs > 1) { fo.walk += moved; const stride = hs > 9 ? 2.5 : hs > 5 ? 2 : 1.4; if (fo.walk >= stride) { fo.walk -= stride; sfx("fs_" + surf, { gain: Math.max(.3, Math.min(1.1, hs / 9)), pitch: hs > 9 ? 1.04 : 1 }); } } } }
-    else if (P.wall) { fo.air = 0; fo.walk += moved; if (fo.walk >= 1.8) { fo.walk = 0; sfx("fs_" + (surf === "dirt" ? "concrete" : surf), { gain: .75, pitch: 1.05 }); } }
+    else if (P.wall) { fo.air = 0; fo.walk += moved; if (fo.walk >= 1.8) { fo.walk = 0; sfx(PUNCH.live("fs_wallrun") ? "fs_wallrun" : "fs_" + (surf === "dirt" ? "concrete" : surf), { gain: .75, pitch: 1.05 }); } }
     else { if (fo.was && P.vel.y > 3) sfx("fs_" + surf, { gain: .55, pitch: .95 }); fo.air += dt; fo.vy = P.vel.y; if (fo.canD && !P.canDouble) sfx("fs_jumpkit"); }
     fo.canD = P.canDouble; fo.was = P.grounded || !!P.wall; }
 
+  /* ---------- music (Punch v0.7): which cue fits what is happening ----------
+     Out of a match: the menu tab picks main theme, hangar or star map. In a match: the drop-in sting, then "advance";
+     "contact" while the fight round you is hot (Punch's heat: shots and hits within 45 m, foe Titans within 60 m) and
+     for 12 s after it cools; "final" on the last sector or in overtime; a victory or defeat sting at the end.
+     Points taken or lost, a sector falling and your Titan landing get stings. */
+  const MS = { hot: 0, sector: null, owners: null, drop: false, over: null, drops: new WeakSet() };
+  function score(dt) { const mu = PUNCH.music; if (!mu) return; mu.cool(dt);
+    if (!M.started) { MS.drop = false; MS.over = null; MS.sector = null; MS.owners = null; const tab = (root.document && root.document.querySelector("#m-nav button.on")) ? root.document.querySelector("#m-nav button.on").dataset.tab : "";
+      mu.want(/^(pilot|titan|group|faction)$/.test(tab) ? "hangar" : tab === "campaign" ? "starmap" : "menu"); return; }
+    const B = M.B, OP = M.OP || {}, SECN = M.SECN || 1;
+    if (B.over) { if (!MS.over) { MS.over = B.over; mu.want(null, 4); mu.sting(B.over === "you" ? "victory" : "defeat"); } return; }
+    if (!MS.drop) { MS.drop = true; mu.sting("drop"); }
+    const foeTitan = (M.TITANS || []).some((t) => t.team === "foe" && t.alive && Math.hypot(t.pos.x - M.P.pos.x, t.pos.z - M.P.pos.z) < 60);
+    if (mu.heat > 6 || foeTitan) MS.hot = 12; else MS.hot = Math.max(0, MS.hot - dt);
+    mu.want((OP.sector != null && OP.sector >= SECN - 1) || OP.ot > 0 ? "final" : MS.hot > 0 ? "contact" : "advance");
+    if (MS.sector != null && OP.sector > MS.sector) mu.sting("sector"); MS.sector = OP.sector;
+    const own = (M.POINTS || []).map((p) => p.owner); if (MS.owners) own.forEach((o, i) => { if (o === MS.owners[i]) return; if (o === "you") mu.sting("taken"); else if (MS.owners[i] === "you") mu.sting("lost"); }); MS.owners = own;
+    for (const d of M.DROPS || []) if (d.team === "you" && !MS.drops.has(d)) { MS.drops.add(d); setTimeout(() => mu.sting("titanfall"), 2200); } }
+
   function step(dt) { if (!D.on || !PUNCH.ready) return; M = root.__mf; if (!M || !M.B || !M.P) return; clock += dt;
     try { if (!F || (M.B.time < (F.time ?? 0) - .5)) { F = fresh(); for (const k in cool) delete cool[k]; if (reactor) { reactor.stop(.3); reactor = null; } bootT = 0; } F.time = M.B.time;
-      ambience(dt); if (!M.started) return; match(); titans(dt); units(dt); foley(dt); PUNCH.pump(); }
+      ambience(dt); score(dt); if (!M.started) return; match(); titans(dt); units(dt); foley(dt); PUNCH.pump(); }
     catch (e) { if (D.errors++ < 3) console.warn("[punch director]", e); } }
   function tick(now) { root.requestAnimationFrame(tick); const dt = Math.min(.1, (now - last) / 1000 || 0); last = now; if (!D.manual) step(dt); }
   D.step = step; root.requestAnimationFrame(tick);
