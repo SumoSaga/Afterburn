@@ -1,4 +1,4 @@
-/* Afterburn, prototype 115: destruction. Craters in the ground and walls that break where they are hit.
+/* Afterburn, prototype 118: destruction. Craters in the ground and walls that break where they are hit.
    Design and the Roblox plan: vault 02 Systems/Destruction and Craters.
    - Thin walls (mf/engine.js breakable()) are built from chunks about a metre square. A blast takes out the chunks in
      its radius and cracks the ring round it; a cracked chunk goes on the next hit. Chunks no longer joined to the
