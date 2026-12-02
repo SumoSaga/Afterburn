@@ -127,7 +127,7 @@ export function playIntro(opts = {}) {
   const look = LOOKS[opts.logo] || LOOKS[window.AB_LOGO] || LOOKS.C, cv = canvas(1, 1), ctx = cv.getContext("2d"); cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%"; el.appendChild(cv);
   const reduce = matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const pixel = opts.pixel !== undefined ? opts.pixel : window.AB_INTRO_PIXEL !== undefined ? window.AB_INTRO_PIXEL : true;
-  let trailPts = null, sprite = null, SB = 1, Pl, Plx, B = 1, Pc, Pcx, W, H, D, s, ox, oy, wordW, S, Sx, Lo, Hi, Mk, Mx, sparks = [], embers = [];
+  let sprite = null, SB = 1, Pl, Plx, B = 1, Pc, Pcx, W, H, D, s, ox, oy, wordW, S, Sx, Lo, Hi, Mk, Mx, sparks = [], embers = [];
   const { glyphs, width } = layout(); wordW = width;
   function size() { D = Math.min(2, devicePixelRatio || 1); W = Math.round(innerWidth * D); H = Math.round(innerHeight * D); cv.width = W; cv.height = H;
     s = Math.min(W * .76 / (width + 4), H * .16 / CAP); ox = (W - (width + 2) * s) / 2; oy = H * .5 - CAP * s * .5;
@@ -171,11 +171,11 @@ export function playIntro(opts = {}) {
     const vx = Math.round(out.visor[0] / SB) - x0, vy = Math.round(out.visor[1] / SB) - y0; for (const [a, b2, c] of [[0, 0, [255, 236, 210]], [1, 0, [255, 150, 110]], [-1, 0, [255, 90, 50]]]) { const i = ((vy + b2) * w + vx + a) * 4; if (i >= 0 && i < d.length) { d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; } }
     Plx.setTransform(1, 0, 0, 1, 0, 0); Plx.clearRect(0, 0, Pl.width, Pl.height); Plx.putImageData(im, x0, y0); }
 
-  // The trail in the pixel look: one solid orange-red line with a darker rim, drawn after the colours are stepped,
-  // so it keeps the same colour from end to end instead of breaking into bands
-  function flatTrail(pts, a) { Pcx.save(); Pcx.setTransform(1 / B, 0, 0, 1 / B, 0, 0); Pcx.lineCap = Pcx.lineJoin = "round"; Pcx.globalAlpha = clamp(a, 0, 1);
-    for (const [lw, c] of [[s * 1.15, "#7a1a0e"], [s * .6, "#ff4a24"]]) { Pcx.strokeStyle = c; Pcx.lineWidth = Math.max(lw, B * (c === "#ff4a24" ? 1 : 2)); Pcx.beginPath(); pts.forEach(([px, py], i) => i ? Pcx.lineTo(px, py) : Pcx.moveTo(px, py)); Pcx.stroke(); }
-    Pcx.restore(); }
+  // The trail in the pixel look: one solid orange-red line with a darker rim and no glow, so the stepped colours
+  // keep it the same colour from end to end instead of breaking it into bands. It stays behind the letters.
+  function flatTrail(c2, pts, a) { c2.save(); c2.lineCap = c2.lineJoin = "round"; c2.globalAlpha = clamp(a, 0, 1);
+    for (const [lw, c] of [[Math.max(s * 1.15, B * 2), "#7a1a0e"], [Math.max(s * .6, B), "#ff4a24"]]) { c2.strokeStyle = c; c2.lineWidth = lw; c2.beginPath(); pts.forEach(([px, py], i) => i ? c2.lineTo(px, py) : c2.moveTo(px, py)); c2.stroke(); }
+    c2.restore(); }
   function frame() {
     if (done) return; raf = requestAnimationFrame(frame);
     const t = now(); if (held !== null && t === last) return; sprite = null; const dt = clamp(t - last, 0, .05); last = t; const x = Sx;
@@ -185,7 +185,7 @@ export function playIntro(opts = {}) {
     if (alive && B <= 1) { const g = x.createRadialGradient(U(R.x), V(R.y), 0, U(R.x), V(R.y), s * 18); g.addColorStop(0, "rgba(120,15,8,.35)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, H); }
     // the trail: sampled along the route from the start to now
     const trailA = t < T_RUN ? 0 : burstK < 0 ? 1 : look.keepTrail ? lerp(1, .9, sm(burstK)) : 1 - sm(burstK / .9);
-    trailPts = null; if (trailA > 0) { const pts = [], end = Math.min(rt, BURST_T); for (let q = rt0; q <= end; q += 1 / 120) { const p = route(q); pts.push([U(p.x), V(p.y)]); } const p = route(end); pts.push([U(p.x), V(p.y)]); if (B > 1) trailPts = [pts, trailA]; else trail(x, pts, s * .55, trailA); }
+    if (trailA > 0) { const pts = [], end = Math.min(rt, BURST_T); for (let q = rt0; q <= end; q += 1 / 120) { const p = route(q); pts.push([U(p.x), V(p.y)]); } const p = route(end); pts.push([U(p.x), V(p.y)]); if (B > 1) flatTrail(x, pts, trailA); else trail(x, pts, s * .55, trailA); }
     // the word, revealed as the pilot passes
     const revealU = t < T_RUN ? -99 : burstK >= 0 ? wordW + 20 : R.x - 1;
     const litU = burstK < 0 ? wordW + 20 : lerp(route(BURST_T).x + 2, -6, sm(burstK / .6));
@@ -231,7 +231,7 @@ export function playIntro(opts = {}) {
     // compose: the two halves slide apart to show the menu
     const oK = clamp((t - T_OPEN) / OPEN_DUR, 0, 1), dx = (W / 2 + s * 6) * (oK < .5 ? 2 * oK * oK : 1 - 2 * (1 - oK) ** 2), sx = shake * Math.sin(t * 90), sy = shake * Math.cos(t * 77);
     ctx.clearRect(0, 0, W, H); let src = S, sw = W, sh = H, px = dx, ox2 = sx, oy2 = sy;
-    if (B > 1) { Pcx.clearRect(0, 0, Pc.width, Pc.height); Pcx.drawImage(S, 0, 0, Pc.width, Pc.height); const id = Pcx.getImageData(0, 0, Pc.width, Pc.height), d = id.data; for (let i = 0; i < d.length; i += 4) { d[i] = POST[d[i]]; d[i + 1] = POST[d[i + 1]]; d[i + 2] = POST[d[i + 2]]; } Pcx.putImageData(id, 0, 0); if (trailPts) flatTrail(trailPts[0], trailPts[1]); src = Pc; sw = Pc.width; sh = Pc.height; const q = (v) => Math.round(v / B) * B; px = q(dx); ox2 = q(sx); oy2 = q(sy); }
+    if (B > 1) { Pcx.clearRect(0, 0, Pc.width, Pc.height); Pcx.drawImage(S, 0, 0, Pc.width, Pc.height); const id = Pcx.getImageData(0, 0, Pc.width, Pc.height), d = id.data; for (let i = 0; i < d.length; i += 4) { d[i] = POST[d[i]]; d[i + 1] = POST[d[i + 1]]; d[i + 2] = POST[d[i + 2]]; } Pcx.putImageData(id, 0, 0); src = Pc; sw = Pc.width; sh = Pc.height; const q = (v) => Math.round(v / B) * B; px = q(dx); ox2 = q(sx); oy2 = q(sy); }
     ctx.imageSmoothingEnabled = B <= 1;
     if (reduce) { ctx.globalAlpha = 1 - oK; ctx.drawImage(src, 0, 0, sw, sh, 0, 0, sw * (W / sw), sh * (H / sh)); ctx.globalAlpha = 1; }
     else { const hw = sw / 2, dw = hw * (W / sw); ctx.drawImage(src, 0, 0, hw, sh, -px + ox2, oy2, dw, H); ctx.drawImage(src, hw, 0, hw, sh, dw + px + ox2, oy2, dw, H); }
