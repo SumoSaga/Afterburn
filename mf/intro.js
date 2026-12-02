@@ -173,8 +173,8 @@ export function playIntro(opts = {}) {
     const t = now(); if (held !== null && t === last) return; sprite = null; const dt = clamp(t - last, 0, .05); last = t; const x = Sx;
     x.globalCompositeOperation = "source-over"; x.globalAlpha = 1; x.fillStyle = "#020102"; x.fillRect(0, 0, W, H);
     const rt = rt0 + (t - T_RUN), alive = t >= T_RUN && t < T_BURST, R = route(Math.min(rt, BURST_T)), burstK = t - T_BURST;
-    // faint red haze around the pilot
-    if (alive) { const g = x.createRadialGradient(U(R.x), V(R.y), 0, U(R.x), V(R.y), s * 18); g.addColorStop(0, "rgba(120,15,8,.35)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, H); }
+    // faint red haze around the pilot (not in the pixel look, where the stepped colours turn it into a hard disc)
+    if (alive && B <= 1) { const g = x.createRadialGradient(U(R.x), V(R.y), 0, U(R.x), V(R.y), s * 18); g.addColorStop(0, "rgba(120,15,8,.35)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, H); }
     // the trail: sampled along the route from the start to now
     const trailA = t < T_RUN ? 0 : burstK < 0 ? 1 : look.keepTrail ? lerp(1, .9, sm(burstK)) : 1 - sm(burstK / .9);
     if (trailA > 0) { const pts = [], end = Math.min(rt, BURST_T); for (let q = rt0; q <= end; q += 1 / 120) { const p = route(q); pts.push([U(p.x), V(p.y)]); } const p = route(end); pts.push([U(p.x), V(p.y)]); trail(x, pts, s * .55, trailA); }
