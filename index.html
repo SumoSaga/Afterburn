@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Afterburn</title>
 <style>
+  #speedcue { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 3; background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(235,245,255,.0) 0deg 5deg, rgba(235,245,255,.32) 5deg 5.6deg, rgba(235,245,255,0) 5.6deg 11deg); -webkit-mask: radial-gradient(circle at 50% 50%, transparent 38%, #000 78%); mask: radial-gradient(circle at 50% 50%, transparent 38%, #000 78%); transition: opacity .12s; }
+  #mapedge { position: fixed; inset: 0; pointer-events: none; z-index: 25; display: none; box-shadow: inset 0 0 0 26px rgba(6,14,18,.25), inset 0 0 70px 30px rgba(0,0,0,.35); }
+  #mapedge.hit { animation: edgehit .6s; } @keyframes edgehit { 0% { box-shadow: inset 0 0 0 26px rgba(200,30,20,.55), inset 0 0 90px 40px rgba(220,30,20,.5); } 100% { box-shadow: inset 0 0 0 26px rgba(6,14,18,.25), inset 0 0 70px 30px rgba(0,0,0,.35); } }
+  .mk.anc { font: bold 11px monospace; color: #9fe8f6; opacity: .7; text-shadow: 0 0 4px #000; transform: translate(-50%, -50%); } .mk.anc.ti { color: #6ff0ff; opacity: .95; }
+  #map-sel .post { margin-top: 6px; } #map-sel .post button { font-size: 11px; padding: 3px 6px; }
+  #v4tag { position: fixed; left: 8px; bottom: 6px; z-index: 40; font: bold 11px monospace; color: #ffd27a; background: rgba(0,0,0,.45); padding: 2px 6px; border: 1px solid #ffd27a55; display: none; pointer-events: none; }
   html, body { margin: 0; height: 100%; background: #14110e; overflow: hidden; font: 600 14px/1.4 "Rajdhani", "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif; color: #f1ead9; user-select: none; }
   canvas { display: block; image-rendering: pixelated; }
   .box { background: linear-gradient(180deg, rgba(14,16,19,.9), rgba(10,11,13,.84)); border: 1px solid rgba(255,255,255,.13); border-left: 3px solid #f2a046; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
@@ -391,7 +397,7 @@
 </style>
 <script>
   // Every file of the game is asked for with this build number on the end, so a new build is never mixed with old files a browser kept.
-  window.AB_BUILD = "91b";   // 91 plus the P90 feel layer, merged after it
+  window.AB_BUILD = "92";   // 91 plus the P90 feel layer, merged after it
   (function () { var v = "?v=" + window.AB_BUILD, m = { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" };
     ["battle", "campaign", "editor", "engine", "figure", "game", "garage", "hands", "icons", "loadout", "mapgen", "mechblocks", "net", "parts", "puppet", "titan"].forEach(function (n) { m["./mf/" + n + ".js"] = "./mf/" + n + ".js" + v; });
     var s = document.createElement("script"); s.type = "importmap"; s.textContent = JSON.stringify({ imports: m }); document.currentScript.after(s); })();
@@ -556,10 +562,14 @@
   <div class="row" style="margin-top:14px"><button id="s-close" class="on">Back</button><button id="s-leave" style="display:none;border-color:#ff6a4a;color:#ffb4a0">Leave the match</button><button id="s-tune">Tuning</button><button id="s-lab">Sound lab</button></div>
   <p class="lab">Escape opens and closes this page. These save on this browser.</p>
 </div>
+<div id="speedcue"></div><div id="mapedge"></div><div id="v4tag">TUNING V4</div>
 <div id="panel" class="box">
   <h1 style="font-size:16px">TUNING</h1>
   <p><i>Change a number, close the panel and feel the difference. These save on this browser.</i></p>
   <div id="sliders"></div>
+  <h2>A/B test</h2>
+  <div class="row"><button id="t-v4">Tuning v4 (Gemini spec) is off</button></div>
+  <p class="lab">Off plays Prototype 91 exactly. On swaps in the v4.1 numbers and the new squad and map rules. Also ?tuning=v4 in the address. Restart the match after switching.</p>
   <h2>Look</h2>
   <div class="row"><button id="t-outline">Outlines</button><button id="t-block">Figure blocks</button><button id="t-pal">Strict palette</button></div>
   <h2>Sound</h2>
@@ -570,15 +580,15 @@
   <div class="row"><button id="t-meter">Fill the Titan meter</button><button id="t-copy">Copy settings</button><button id="t-reset">Defaults</button><button id="t-close" class="on">Back to the yard</button></div>
   <p id="t-note" class="lab"></p>
 </div>
-<script src="punch/punch.js?v=91"></script>
-<script src="punch/punch-lab.js?v=91"></script>
-<script src="cb/genbuild.js?v=91"></script>
-<script src="cb/machines.js?v=91"></script>
-<script src="cb/soldiers.js?v=91"></script>
-<script src="cb/cbmechdata.js?v=91"></script>
-<script src="cb/cbmech.js?v=91"></script>
-<script src="cb/cbnature.js?v=91"></script>
-<script src="cb/cbweather.js?v=91"></script>
+<script src="punch/punch.js?v=92"></script>
+<script src="punch/punch-lab.js?v=92"></script>
+<script src="cb/genbuild.js?v=92"></script>
+<script src="cb/machines.js?v=92"></script>
+<script src="cb/soldiers.js?v=92"></script>
+<script src="cb/cbmechdata.js?v=92"></script>
+<script src="cb/cbmech.js?v=92"></script>
+<script src="cb/cbnature.js?v=92"></script>
+<script src="cb/cbweather.js?v=92"></script>
 <script type="module">import "./mf/game.js";</script>
 </body>
 </html>
