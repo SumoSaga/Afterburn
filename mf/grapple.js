@@ -1,4 +1,4 @@
-/* Prototype 114: the swinging tether grapple.
+/* Prototype 114 (ships as build 117): the swinging tether grapple.
    Model (after Titanfall 2 and Apex Legends): the hook flies, bites, and from then on the line is a rope that
    can only get shorter. It reels in at a steady rate and pulls you toward the anchor, and because the rope can't
    stretch, whatever speed you carry sideways turns into a swing around the anchor. Looking to the side of the
