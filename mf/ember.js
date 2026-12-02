@@ -385,8 +385,10 @@ async function loadPilot(buf, meta = {}) {
   const white = new THREE.Color(1, 1, 1), foe = new THREE.Color(.62, .5, .48), cache = new Map();
   const matFor = (src, team) => { const k = (src && src.uuid) + team; if (!cache.has(k)) cache.set(k, figMat(src || {}, team === "foe" ? foe : white, (src && src.name || "m") + team)); return cache.get(k); };
   const mats = { you: null, foe: null, husk: figMat({}, new THREE.Color("#2a2624"), "H") };
-  // Roblox characters face -Z and the figure faces +z, so it turns half round; the size comes from the model itself
-  setPilotModel({ scene: g.scene, mats, matFor, bones: R15, height: 1.84 / h, turn: Math.PI, r15: true });
+  // the figure faces +z. Which way the file faces depends on how it was exported (a Roblox rig faces -Z, Blender's glTF
+  // export faces +Z), so read it from the rig: facing +z, the left arm is on +x. Only a model facing -z turns half round.
+  const lx = g.scene.getObjectByName("LeftUpperArm").getWorldPosition(new THREE.Vector3()).x, rx = (g.scene.getObjectByName("RightUpperArm") || g.scene.getObjectByName("LeftUpperArm")).getWorldPosition(new THREE.Vector3()).x;
+  setPilotModel({ scene: g.scene, mats, matFor, bones: R15, height: 1.84 / h, turn: lx >= rx ? 0 : Math.PI, r15: true });
   status.pilot = "Pilot: " + (meta.title || "local file") + (meta.modifiedTime ? ", saved " + when(meta.modifiedTime) : "") + " (H: third person)"; showStatus();
   EMBER.pilotV = (EMBER.pilotV || 0) + 1;
 }
