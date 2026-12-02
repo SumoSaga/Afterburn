@@ -10,6 +10,7 @@ import { makeRig, TITAN, cockpitRifle } from "./titan.js";
 import "./editor.js";
 import { addSmoke, smokeAt, liveSector, TINT, tintOf, mateTint, B, GRUNTS, ALLIES, VEH, SQUADS, POINTS, FACTIONS, DOCTRINES, LIST_MAX, PASSIVES, SUPCAP, supUsed, squadsOut, thumbOf, bounds, income, outnumbered, credit, nearAI, pingTo, fieldTest, stunAt, addDome, GOAL, OP, SECN, homeOf, setHomes, spend, opLine, LOAD, saveLoad, MAP, setMap, mapCamera, mapFrame, deploy, damage, rayUnits, blastUnits, nearestEnemy, stepBattle, resetBattle, buildPass, flowTo, flowDir, domeAt, useUtil, snapshot, applySnap, netIn, UTILS, utilsFor, layMine, popMines, dropPilotAggro, finalPressure, STANCES, stanceOf, refund, TECH, MAST, saveMast, levelOf, xpNext, tpFree, buyTier, pickBranch, wornTech } from "./battle.js";
 import { NET, RETRY, onMsg, send, host, join, leave, cut } from "./net.js";
+import { DEST, blastAt, crushAt, tickDestruction } from "./destruct.js";
 import { CHASSIS, PRIM, ORDQ, DEFE, CORES, UKITS, BUILDS, AIROLE, slotPool, fixLoadout, buildOf, loadoutSchema, readLoadout } from "./loadout.js";
 import { makeFigure } from "./figure.js";
 import { EMBER } from "./ember.js";
@@ -189,7 +190,12 @@ function blast(at, radius, o = {}) {   // at in metres
   if (o.team !== "you" && o.pilot && d < radius && Math.abs(at.y - P.pos.y) < radius + 1) hurtPilot(o.pilot * (1 - d / radius * .6));
   if (B.mp && o.team && o.pilot && (o.team === "you" || B.mp === "host")) for (const rp of RPS.values()) { if (!rp.ok || rp.side === o.team) continue; const d2 = Math.hypot(at.x - rp.pos.x, at.z - rp.pos.z); if (d2 < radius && Math.abs(at.y - rp.pos.y) < radius + 1) relay("phit", [rp.slot, Math.round(o.pilot * (1 - d2 / radius * .6)), 0]); }
   for (const t of TITANS) if (t.alive && t.team !== o.team && o.titan && Math.hypot(t.pos.x - at.x, t.pos.z - at.z) < radius + t.r) { hurtTitan(t, o.titan, false, 1, at); if (o.emp && t.remote == null) { t.dash = 0; t.dashT = -2; } }
+  destroy(at, radius, o);
 }
+/* Destruction (mf/destruct.js): a blast breaks walls and digs a crater. Alone, every blast does. In a match the host
+   breaks for every blast it sees and a joiner only for its own; each tells the others, and the copy that comes back is let go. */
+function destroy(at, radius, o) { if (o.nodest || (B.mp === "guest" && o.team !== "you")) return; blastAt(at.x, at.y, at.z, radius); if (B.mp) send("dest", [0, +at.x.toFixed(2), +at.y.toFixed(2), +at.z.toFixed(2), +radius.toFixed(2)]); }
+DEST.onBreak = (at, n) => snd("impact_concrete", { pos: [at.x, at.y, at.z], gain: clamp(.8 + n / 12, .8, 1.6), pitch: .55 });
 
 /* ---------- the battle's units, as the pilot's weapons and the Titans meet them ---------- */
 const _o = V3(), _d = V3();
@@ -351,10 +357,13 @@ function hurtTitan(t, n, raw = false, shMul = 1, from = null) { if (!t.alive || 
    and blockhouses: a mech cannot go in (it is put back out of the doorway), and a mech counts nothing on a roofed point.
    Layer C is the high routes, 5 metres and more up the roofs and walls: a pilot up there is above a mech's sightline, so the
    machine's mechs cannot see or shoot them, and a pilot who drops onto an enemy mech from above lands on it and rides. */
-function hallGuard(t) { const H = PLAN && PLAN.halls; if (!H) return; for (const [x0, z0, x1, z1, top] of H) { if (t.pos.y > top - .6) continue; const r = t.r + .2;
+function hallGuard(t) { crushCover(t); const H = PLAN && PLAN.halls; if (!H) return; for (const [x0, z0, x1, z1, top] of H) { if (t.pos.y > top - .6) continue; const r = t.r + .2;
   if (t.pos.x > x0 - r && t.pos.x < x1 + r && t.pos.z > z0 - r && t.pos.z < z1 + r) { const dl = t.pos.x - (x0 - r), dr = x1 + r - t.pos.x, dn = t.pos.z - (z0 - r), df = z1 + r - t.pos.z, m = Math.min(dl, dr, dn, df);
     if (m === dl) { t.pos.x = x0 - r; t.vel.x = Math.min(0, t.vel.x); } else if (m === dr) { t.pos.x = x1 + r; t.vel.x = Math.max(0, t.vel.x); } else if (m === dn) { t.pos.z = z0 - r; t.vel.z = Math.min(0, t.vel.z); } else { t.pos.z = z1 + r; t.vel.z = Math.max(0, t.vel.z); }
     if (t === P.titan && !(t.hallSaid > 0)) { t.hallSaid = 6; say("A mech cannot get inside a roofed building. Troops and pilots can.", 2.5); } } } t.hallSaid = (t.hallSaid || 0) - 1 / 60; }
+// a mech that walks into low cover knocks it down (never the walls of a roofed point); whoever runs the mech decides, and tells the rest
+function crushCover(t) { if (t.remote != null || (B.mp === "guest" && t !== P.titan) || Math.hypot(t.vel.x, t.vel.z) < 1.2) return; const n = crushAt(t.pos.x, t.pos.y, t.pos.z, t.r, t.h, t.vel.x, t.vel.z);
+  if (n && B.mp) send("dest", [1, +t.pos.x.toFixed(2), +t.pos.y.toFixed(2), +t.pos.z.toFixed(2), +t.r.toFixed(2), +t.h.toFixed(2), +t.vel.x.toFixed(2), +t.vel.z.toFixed(2)]); }
 // how far a pilot stands above the ground under them, in metres
 const pilotLift = () => P.pos.y - groundH(P.pos.x, P.pos.z);
 // Layer C: can this mech's eye see a pilot there? Not when the pilot is 5 metres or more up and the look would be steeper than about 17 degrees
@@ -1803,6 +1812,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   try { warmTitans(Math.min(.05, Math.max(0, (now - last) / 1000))); } catch (e) {}
   const dt = clamp((now - last) / 1000, 0, .05); last = now; clock += dt;   // never negative: a frame stamped earlier than the last one used to wind the hurt and chill tints up instead of down, and they stayed on the edges of the view
+  tickDestruction(dt);
   if (!window.__hold) advance(dt);
   hurtFx = Math.max(0, hurtFx - dt * 1.6); { const sc = $("speedcue"), on = started && !MAP.on && !P.titan && P.dead <= 0 ? clamp((Math.hypot(P.vel.x, P.vel.y * .5, P.vel.z) - V4.move.cueSpeed + .6) / 3, 0, 1) : 0; if (sc) sc.style.opacity = (on * .55).toFixed(2); const ed = $("mapedge"); if (ed) ed.style.display = ((MAP.on && !MAP.auto) || (ed._hitT || 0) > performance.now()) ? "block" : "none"; } coolFx = Math.max(0, coolFx - dt * 2.5); P.shake = Math.max(0, P.shake - dt * 1.5);
   if (!started) { menuSpin += dt * .06; if (!GARAGE.step(dt)) { cam.position.set(Math.sin(menuSpin) * 30 * U, 12 * U, (Math.cos(menuSpin) * 30 + 4) * U); cam.rotation.set(-.28, menuSpin, 0); } gun.visible = cannon.visible = false; VS.visible = false; EMBER.step(dt, VS, P); VM.step(dt, VS); }
@@ -1885,6 +1895,7 @@ for (const k in ONE) onMsg(k, (a, from) => { if (B.mp === "host" && a[0] !== 0) 
 onMsg("p", (a, from) => { const rp = RPS.get(slotOf(from)); if (rp && B.mp === "host") applyPk(rp, a); });
 onMsg("pp", (list) => { if (B.mp !== "guest") return; for (const [slot, pk] of list) { const rp = RPS.get(slot); if (rp && pk) applyPk(rp, pk); } });
 onMsg("snap", (o) => { if (B.mp === "guest") applySnap(o); });
+onMsg("dest", (a, from) => { if (!B.mp || !Array.isArray(a) || !a.slice(1).every((v) => Number.isFinite(v))) return; if (a[0] === 1) crushAt(a[1], a[2], a[3], Math.min(a[4], 6), Math.min(a[5], 20), a[6], a[7]); else blastAt(a[1], a[2], a[3], Math.min(a[4], 12)); if (B.mp === "host") send("dest", a, true, null, from); });   // a wall broken or a crater dug somewhere else in the match
 onMsg("util", (a, from) => { if (B.mp === "guest") useUtil(a[0], V3(a[1], 0, a[2]), a[3] || undefined, relSide(a[4]), true); else if (B.mp === "host" && slotOf(from) > 0) netIn.util(a, keyOf(slotOf(from))); });
 for (const k of ["dep", "doc", "order", "act"]) onMsg(k, (a, from) => { if (B.mp === "host" && slotOf(from) > 0) netIn[k](a, keyOf(slotOf(from))); });
 onMsg("fire2", (a) => { if (B.mp !== "guest" || !Array.isArray(a)) return; addFire(+a[0] || 0, +a[1] || 0, Math.min(+a[2] || 0, 12), Math.min(+a[3] || 0, 20), Math.min(+a[4] || 0, 600), relSide(a[5] === "you" ? "you" : "foe"), true); });   // a fire from the host's side of the battle: a ghost here, drawn and burning this pilot if it is the other side's
@@ -1941,6 +1952,6 @@ try { const aj = JSON.parse(sessionStorage.getItem("ab-autojoin") || "null"); if
   const go = (n) => pickMap(kind.value + "-" + (String(n).replace(/\D/g, "").slice(0, 6) || "1") + "-" + size.value + role.value + (PLANETS[cur[3]] && cur[3] !== "temperate" ? "-" + cur[3] : ""));
   $("map-go").onclick = () => go(num.value || "1"); $("map-new").onclick = () => go(1000 + Math.floor(Math.random() * 9000));
   $("map-now").textContent = MAPNAME + " · " + SECN + " sectors · you " + (OP.atk === "you" ? "attack" : "defend"); $("map-now").title = POINTS.map((p) => p.name + " " + p.label.toLowerCase() + (p.roof ? " (roofed)" : "")).join(", "); showRoster(); }
-window.__mf = { SECN, WEATHER, EMBER, callTitan, DROPS, moveBody, foeOnAim, OW, DMN, mechSpread, spreadMul, baseSpread, SEEK, FOOT, ATW, weakHit, get critT() { return critT; }, aimDbg() { aimRay(0); const best = rayWorld(_o, _d, 220), th = titanHit(_o, _d, best, "you"); return { o: _o.toArray().map((v) => +v.toFixed(1)), d: _d.toArray().map((v) => +v.toFixed(2)), world: +best.toFixed(1), hit: th.who ? th.who.team + " at " + th.best.toFixed(1) : null, later: LATER.length }; }, FIRES, addFire, useKit, HANDLING, cone, income, lastStep, GRUNTS, ALLIES, bounds, oob, post, OP, renderer, scene, cannon, CR, CK, gunScene, TITANS, makeTitan, hurtTitan, startEnter, K, PLAN, MAPKEY, groundH, VM, startSwap, startNade, startKnife, NADES, NET, RPS, MY, cut, get ROSTER() { return ROSTER; }, makeFigure, send, snapshot, useUtil, snd, SND, B, MAP, setMap, deploy, SQUADS, ALLIES, VEH, POINTS, LOAD, P, K, GRUNTS, TITANS, DROPS, CFG, BOXES, stepPilot, stepTitans, fireCarbine, fireCannon, callTitan, callFoe, startEnter, startExit, tryCallTitan, CK, ROCKETS, fireRockets, doPunch, useKey, hurtTitan, restart, SOL, U, cam,
+window.__mf = { DEST, blastAt, SECN, WEATHER, EMBER, callTitan, DROPS, moveBody, foeOnAim, OW, DMN, mechSpread, spreadMul, baseSpread, SEEK, FOOT, ATW, weakHit, get critT() { return critT; }, aimDbg() { aimRay(0); const best = rayWorld(_o, _d, 220), th = titanHit(_o, _d, best, "you"); return { o: _o.toArray().map((v) => +v.toFixed(1)), d: _d.toArray().map((v) => +v.toFixed(2)), world: +best.toFixed(1), hit: th.who ? th.who.team + " at " + th.best.toFixed(1) : null, later: LATER.length }; }, FIRES, addFire, useKit, HANDLING, cone, income, lastStep, GRUNTS, ALLIES, bounds, oob, post, OP, renderer, scene, cannon, CR, CK, gunScene, TITANS, makeTitan, hurtTitan, startEnter, K, PLAN, MAPKEY, groundH, VM, startSwap, startNade, startKnife, NADES, NET, RPS, MY, cut, get ROSTER() { return ROSTER; }, makeFigure, send, snapshot, useUtil, snd, SND, B, MAP, setMap, deploy, SQUADS, ALLIES, VEH, POINTS, LOAD, P, K, GRUNTS, TITANS, DROPS, CFG, BOXES, stepPilot, stepTitans, fireCarbine, fireCannon, callTitan, callFoe, startEnter, startExit, tryCallTitan, CK, ROCKETS, fireRockets, doPunch, useKey, hurtTitan, restart, SOL, U, cam,
   get started() { return started; }, sim(sec) { for (let i = 0; i < sec * 30; i++) advance(1 / 30); }, mouse(v) { mouseDown = v; }, force() { started = true; noLock = true; $("start").style.display = "none"; $("hud").style.display = "block"; restart(); } };
 requestAnimationFrame(frame);

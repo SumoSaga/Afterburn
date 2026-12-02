@@ -368,32 +368,42 @@ for (const [x, z] of [[96, 24], [104, -4], [84, 8], [116, 10], [66, -20], [132, 
 }
 for (const [x, z, y] of [[-10, 112, 0], [10, 112, 0], [0, 108, 0], [-18, 120, 0], [18, 120, 0], [-12, -150, 2], [12, -150, 2], [2, -146, 2], [-18, -160, 2], [18, -160, 2]]) solid(x, y, z, 4, 1.1, .6, CON);
 const roofGeos = [];
+/* Breakable walls: a thin wall (a metre thick or less, 1.5 m long or more, up to 6 m tall, standing no higher than 6 m off the ground)
+   is built from chunks by mf/destruct.js instead of one box. Wall-run pieces are marked hard and stay whole, so the
+   movement routes last the match (vault: Destruction and Craters). ?nobreak turns it off. */
+export const BRKW = [];
+const NOBREAK = /[?&]nobreak/.test(location.search);
+function breakable(p) { const o = p[7] || {}; if (NOBREAK || o.hard || o.roof) return false; const w = p[3], h = p[4], d = p[5]; return Math.min(w, d) <= 1.01 && Math.max(w, d) >= 1.5 && h >= .8 && h <= 6 && (p[8] || 0) <= 6; }
 // a made field: every piece the plan wrote down, stood on the ground where it falls
 if (PLAN) for (const p of PLAN.prims) { const k = p[0], x = p[1], z = p[2], y = groundH(x, z);
   if (k === "s" && p[7] && p[7].roof) { BOXES.push({ min: [x - p[3] / 2, y + p[8], z - p[5] / 2], max: [x + p[3] / 2, y + p[8] + p[4], z + p[5] / 2] }); roofGeos.push(boxGeo(p[3], p[4], p[5], x, y + p[8], z, p[6])); }
   else if (k === "d" && p[8]) roofGeos.push(boxGeo(p[3], p[4], p[5], x, y + p[7], z, p[6], true));
-  else if (k === "s") { const sink = p[8] ? 0 : .15; solid(x, y + p[8] - sink, z, p[3], p[4] + sink, p[5], p[6], p[7]); } else if (k === "d") deco(x, y + p[7], z, p[3], p[4], p[5], p[6], true); else if (k === "g") glow(x, y + p[6], z, p[3], p[4], p[5]);
+  else if (k === "s") { const sink = p[8] ? 0 : .15; if (breakable(p)) BRKW.push({ x, y: y + p[8] - sink, z, w: p[3], h: p[4] + sink, d: p[5], col: p[6], o: p[7] || {}, raised: p[8] > .05 }); else solid(x, y + p[8] - sink, z, p[3], p[4] + sink, p[5], p[6], p[7]); } else if (k === "d") deco(x, y + p[7], z, p[3], p[4], p[5], p[6], true); else if (k === "g") glow(x, y + p[6], z, p[3], p[4], p[5]);
   else if (k === "sb") sandbags(x, z, p[3], p[4], y - .05); else if (k === "br") barrels(x, z, p[3], undefined, groundH(x + .4, z + .8) - .05); else if (k === "ct") { cyl(x, y - .15, z, p[3], p[4] + .15, p[5], 12); cyl(x, y + p[4], z, p[3] * .8, .12, "#3c4046", 12); BOXES.push({ min: [x - p[3] * .8, y - .3, z - p[3] * .8], max: [x + p[3] * .8, y + p[4], z + p[3] * .8] }); }
   else if (k === "gc") glowC(x, y + p[6], z, p[3], p[4], p[5]);
   else if (k === "cy") { cyl(x, y + (p[6] || 0) - (p[6] ? 0 : .15), z, p[3], p[4] + (p[6] ? 0 : .15), p[5], p[8] || 10); if (p[7]) BOXES.push({ min: [x - p[3] * .8, y + (p[6] || 0) - .3, z - p[3] * .8], max: [x + p[3] * .8, y + (p[6] || 0) + p[4], z + p[3] * .8] }); }
   else if (k === "li") { lamp(x, y + p[3], z, "#ffd9a0", 1100); glow(x, y + p[3] + .35, z, .9, .12, .9); }
   else if (k === "lp") lampPost(x, z, p[3], p[4], undefined, undefined, y - .1); else if (k === "fb") fireBarrel(x, z, y - .05); }
-// the land itself
-{ const N = 176, M = 184, g = new THREE.PlaneGeometry(440, 460, N, M).rotateX(-Math.PI / 2).translate(0, 0, -20).toNonIndexed(); g.deleteAttribute("uv"); const P = g.attributes.position, a = new Float32Array(P.count * 3), c2 = new THREE.Color();
-  const grass = PL.ground || ["#4f5a3c", "#5c6a40", "#66704a", "#55603a", "#4a5636"], rock = PL.rock || ["#6f6a62", "#7a756c", "#625d56"], snowAt = PL.snow ?? 27, FLC = { 1: ["#3e3a2c", "#46402f"], 2: ["#2a1812", "#3a2016"], 3: ["#9fcbe8", "#b6d8ee"], 4: ["#ebe5d6", "#ddd6c4"] };
-  for (let i = 0; i < P.count; i++) P.setY(i, groundH(P.getX(i), P.getZ(i)) - .04);
-  for (let q = 0; q < P.count / 6; q++) { const i = q * 6, x = (P.getX(i) + P.getX(i + 1) + P.getX(i + 2) + P.getX(i + 4)) / 4, z = (P.getZ(i) + P.getZ(i + 1) + P.getZ(i + 2) + P.getZ(i + 4)) / 4, [wm, , , idx] = zoneW(x, z), h = groundH(x, z), s = slopeAt(x, z), n = noise2(x * .09, z * .09), n2 = noise2(x * .4 + 40, z * .4);
+// the land itself. Its colour is a function of the spot, so the craters (mf/destruct.js) can paint ground that matches it
+const LANDC = { grass: PL.ground || ["#4f5a3c", "#5c6a40", "#66704a", "#55603a", "#4a5636"], rock: PL.rock || ["#6f6a62", "#7a756c", "#625d56"], snowAt: PL.snow ?? 27, FLC: { 1: ["#3e3a2c", "#46402f"], 2: ["#2a1812", "#3a2016"], 3: ["#9fcbe8", "#b6d8ee"], 4: ["#ebe5d6", "#ddd6c4"] } }, _lc2 = new THREE.Color();
+function landCol(x, z, out) { const { grass, rock, snowAt, FLC } = LANDC, c2 = _lc2, [wm, , , idx] = zoneW(x, z), h = groundH(x, z), s = slopeAt(x, z), n = noise2(x * .09, z * .09), n2 = noise2(x * .4 + 40, z * .4);
     const sf = PLAN && PLAN.surface(x, z, n, n2), fk = PLAN && PLAN.fluid ? FLK[clamp(Math.round(z - HZ0), 0, HD - 1) * HW + clamp(Math.round(x - HX0), 0, HW - 1)] : 0;
-    if (fk > .35) _c.set(FLC[PLAN.fluid.code][n2 > .5 ? 1 : 0]);
-    else if (sf) { _c.set(sf); if (PL.tint) _c.lerp(c2.set(PL.tint[0]), PL.tint[1]); }
-    else if (!PLAN && idx === 1 && wm > .97) { _c.set(n2 > .75 ? "#33302e" : n > .5 ? "#454240" : "#3e3b39"); }
-    else if (!PLAN && idx >= 4 && idx <= 6 && wm > .7) _c.set(n2 > .6 ? "#5c4c3a" : "#6c5a44");
-    else if (wm > .9 && (!PLAN || Math.abs(x) < 34)) _c.set(!PLAN && idx >= 7 ? (n > .5 ? "#6a6458" : "#5e584c") : n > .5 ? "#64533f" : "#5c4c3a");
-    else if (s > .8) _c.set(rock[Math.floor(n2 * 2.99)]);
-    else if (h > snowAt + n * 6) _c.set(n2 > .3 ? "#e4e9ee" : "#c4ccd4");
-    else { _c.set(grass[Math.floor(n * 4.99)]); if (n2 > .7 && !PL.ground) _c.lerp(c2.set("#7a7448"), .5); if (fk > 0) _c.lerp(c2.set(FLC[PLAN.fluid.code][0]), fk * .8); if (s > .55) _c.lerp(c2.set(rock[0]), .4); }
-    _c.multiplyScalar(.92 + hash2(x * 3.1, z * 2.7) * .16); for (let k = 0; k < 6; k++) a.set([_c.r, _c.g, _c.b], (i + k) * 3); }
-  g.setAttribute("color", new THREE.BufferAttribute(a, 3)); g.computeVertexNormals(); geos.push(g); }
+    if (fk > .35) out.set(FLC[PLAN.fluid.code][n2 > .5 ? 1 : 0]);
+    else if (sf) { out.set(sf); if (PL.tint) out.lerp(c2.set(PL.tint[0]), PL.tint[1]); }
+    else if (!PLAN && idx === 1 && wm > .97) { out.set(n2 > .75 ? "#33302e" : n > .5 ? "#454240" : "#3e3b39"); }
+    else if (!PLAN && idx >= 4 && idx <= 6 && wm > .7) out.set(n2 > .6 ? "#5c4c3a" : "#6c5a44");
+    else if (wm > .9 && (!PLAN || Math.abs(x) < 34)) out.set(!PLAN && idx >= 7 ? (n > .5 ? "#6a6458" : "#5e584c") : n > .5 ? "#64533f" : "#5c4c3a");
+    else if (s > .8) out.set(rock[Math.floor(n2 * 2.99)]);
+    else if (h > snowAt + n * 6) out.set(n2 > .3 ? "#e4e9ee" : "#c4ccd4");
+    else { out.set(grass[Math.floor(n * 4.99)]); if (n2 > .7 && !PL.ground) out.lerp(c2.set("#7a7448"), .5); if (fk > 0) out.lerp(c2.set(FLC[PLAN.fluid.code][0]), fk * .8); if (s > .55) out.lerp(c2.set(rock[0]), .4); }
+    return out.multiplyScalar(.92 + hash2(x * 3.1, z * 2.7) * .16); }
+const LAND_N = 176, LAND_M = 184, LAND_X0 = -220, LAND_Z0 = -250, LAND_S = 2.5;   // the land's grid: 2.5 metre squares
+let landGeo = null;
+{ const N = LAND_N, M = LAND_M, g = new THREE.PlaneGeometry(440, 460, N, M).rotateX(-Math.PI / 2).translate(0, 0, -20).toNonIndexed(); g.deleteAttribute("uv"); const P = g.attributes.position, a = new Float32Array(P.count * 3);
+  for (let i = 0; i < P.count; i++) P.setY(i, groundH(P.getX(i), P.getZ(i)) - .04);
+  for (let q = 0; q < P.count / 6; q++) { const i = q * 6, x = (P.getX(i) + P.getX(i + 1) + P.getX(i + 2) + P.getX(i + 4)) / 4, z = (P.getZ(i) + P.getZ(i + 1) + P.getZ(i + 2) + P.getZ(i + 4)) / 4;
+    landCol(x, z, _c); for (let k = 0; k < 6; k++) a.set([_c.r, _c.g, _c.b], (i + k) * 3); }
+  g.setAttribute("color", new THREE.BufferAttribute(a, 3)); g.computeVertexNormals(); landGeo = g; }
 
 const APRONS = [[-36, 4, -20, 20], [-37, -33, -17, -19], [29, -35, 39, -22], [32, 10, 40, 28], [-5, -29, 9, -15], [-5, 33, 5, 43]];
 const inApron = (x, z) => APRONS.some(([x0, z0, x1, z1]) => x > x0 - 1.5 && x < x1 + 1.5 && z > z0 - 1.5 && z < z1 + 1.5);
@@ -408,11 +418,13 @@ if (!PLAN) { const N = 208, g = new THREE.PlaneGeometry(104, 104, N, N).rotateX(
   g.setAttribute("color", new THREE.BufferAttribute(a, 3)); geos.push(g); }
 
 // a made field: a finer sheet of ground over every built place, so streets, kerbs and crop rows read
+function yardCol(x, z, out) { const n = noise2(x * .13, z * .13), n2 = noise2(x * .5 + 40, z * .5); out.set(PLAN.surface(x, z, n, n2) || "#5c4c3a"); if (PL.tint) out.lerp(_lc2.set(PL.tint[0]), PL.tint[1]); if (n < .22) out.multiplyScalar(.9); return out.multiplyScalar(.93 + hash2(x * 3.1, z * 2.7) * .14); }
+const yardGeos = [];
 if (PLAN) for (const [cx, cz, r] of PLAN.yards) { const N = Math.round(2 * r / .75), g = new THREE.PlaneGeometry(2 * r, 2 * r, N, N).rotateX(-Math.PI / 2).translate(cx, 0, cz).toNonIndexed(); g.deleteAttribute("uv"); const P = g.attributes.position, a = new Float32Array(P.count * 3);
   for (let i = 0; i < P.count; i++) P.setY(i, groundH(P.getX(i), P.getZ(i)));
-  for (let q = 0; q < P.count / 6; q++) { const i = q * 6, x = (P.getX(i) + P.getX(i + 1) + P.getX(i + 2) + P.getX(i + 4)) / 4, z = (P.getZ(i) + P.getZ(i + 1) + P.getZ(i + 2) + P.getZ(i + 4)) / 4, n = noise2(x * .13, z * .13), n2 = noise2(x * .5 + 40, z * .5);
-    _c.set(PLAN.surface(x, z, n, n2) || "#5c4c3a"); if (PL.tint) _c.lerp(new THREE.Color(PL.tint[0]), PL.tint[1]); if (n < .22) _c.multiplyScalar(.9); _c.multiplyScalar(.93 + hash2(x * 3.1, z * 2.7) * .14); for (let k = 0; k < 6; k++) a.set([_c.r, _c.g, _c.b], (i + k) * 3); }
-  g.setAttribute("color", new THREE.BufferAttribute(a, 3)); g.computeVertexNormals(); geos.push(g); }
+  for (let q = 0; q < P.count / 6; q++) { const i = q * 6, x = (P.getX(i) + P.getX(i + 1) + P.getX(i + 2) + P.getX(i + 4)) / 4, z = (P.getZ(i) + P.getZ(i + 1) + P.getZ(i + 2) + P.getZ(i + 4)) / 4;
+    yardCol(x, z, _c); for (let k = 0; k < 6; k++) a.set([_c.r, _c.g, _c.b], (i + k) * 3); }
+  g.setAttribute("color", new THREE.BufferAttribute(a, 3)); g.computeVertexNormals(); yardGeos.push(g); }
 
 // the surface of a river or a lava channel, a metre or so below its banks, one quad per metre of channel
 if (PLAN && PLAN.fluid && (PLAN.fluid.code === 1 || PLAN.fluid.code === 2)) { const lava = PLAN.fluid.code === 2, off = lava ? 1.5 : .6, pos = [], col = [], lit = [], cA = new THREE.Color(lava ? "#ff7a22" : "#3d6470"), cB = new THREE.Color(lava ? "#ffb040" : "#4e7c86");
@@ -424,6 +436,10 @@ if (PLAN && PLAN.fluid && (PLAN.fluid.code === 1 || PLAN.fluid.code === 2)) { co
     const m = new THREE.Mesh(g, lava ? new THREE.MeshBasicMaterial({ vertexColors: true }) : flatToon); m.scale.setScalar(U); m.receiveShadow = !lava; scene.add(m); }
   for (const [x, y, z] of lit.slice(0, 40)) lamp(x, y + 1.2, z, "#ff6a1a", 900, { flicker: .3 }); }
 const world = new THREE.Mesh(mergeGeometries(geos), flatToon); world.scale.setScalar(U); world.castShadow = world.receiveShadow = true; scene.add(world);
+// the ground is its own mesh, so a crater can push it down (mf/destruct.js)
+const LAND = new THREE.Mesh(landGeo, flatToon); LAND.scale.setScalar(U); LAND.castShadow = LAND.receiveShadow = true; scene.add(LAND);
+const YARDS = yardGeos.length ? new THREE.Mesh(mergeGeometries(yardGeos), flatToon) : null; if (YARDS) { YARDS.scale.setScalar(U); YARDS.castShadow = YARDS.receiveShadow = true; scene.add(YARDS); }
+export const TERR = { HM, HM0: HM.slice(), HX0, HZ0, HW, HD, FLK, LAND, YARDS, yards: PLAN ? PLAN.yards : [], landCol, yardCol, LAND_N, LAND_M, LAND_X0, LAND_Z0, LAND_S, flatToon };
 export const ROOFS = roofGeos.length ? new THREE.Mesh(mergeGeometries(roofGeos), flatToon) : null; if (ROOFS) { ROOFS.scale.setScalar(U); ROOFS.castShadow = ROOFS.receiveShadow = true; scene.add(ROOFS); }   // the roofs of the objective halls, hidden when you look down from the battle map
 { const m = new THREE.Mesh(mergeGeometries(glowGeos), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.8, 1.8, .7) })); m.scale.setScalar(U); scene.add(m); }
 if (glowCGeos.length) { const m = new THREE.Mesh(mergeGeometries(glowCGeos), new THREE.MeshBasicMaterial({ color: new THREE.Color(.55, 2.2, 2.8) })); m.scale.setScalar(U); scene.add(m); }
@@ -449,6 +465,7 @@ export function hitsBox(x, y, z, h, b, r) { return x + r > b.min[0] && x - r < b
 const HC = 8, HNX = 56, HNZ = 60, HOX = -224, HOZ = -256; let hashN = -1, HASH = [], stamp = 0;
 function ensure() { if (hashN === BOXES.length) return; hashN = BOXES.length; HASH = Array.from({ length: HNX * HNZ }, () => []);
   for (const b of BOXES) { b._s = 0; const i0 = clamp(Math.floor((b.min[0] - HOX) / HC), 0, HNX - 1), i1 = clamp(Math.floor((b.max[0] - HOX) / HC), 0, HNX - 1), j0 = clamp(Math.floor((b.min[2] - HOZ) / HC), 0, HNZ - 1), j1 = clamp(Math.floor((b.max[2] - HOZ) / HC), 0, HNZ - 1); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) HASH[j * HNX + i].push(b); } }
+export function boxesChanged() { hashN = -1; }   // the breakable walls changed their boxes
 export function boxesNear(x, z, r) { ensure(); const i0 = clamp(Math.floor((x - r - HOX) / HC), 0, HNX - 1), i1 = clamp(Math.floor((x + r - HOX) / HC), 0, HNX - 1), j0 = clamp(Math.floor((z - r - HOZ) / HC), 0, HNZ - 1), j1 = clamp(Math.floor((z + r - HOZ) / HC), 0, HNZ - 1);
   if (i0 === i1 && j0 === j1) return HASH[j0 * HNX + i0]; const out = []; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const b of HASH[j * HNX + i]) out.push(b); return out; }
 export function free(x, y, z, h, r = .35) { for (const b of boxesNear(x, z, r)) if (hitsBox(x, y, z, h, b, r)) return false; return true; }
