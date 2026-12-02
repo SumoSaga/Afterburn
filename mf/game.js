@@ -1394,7 +1394,7 @@ const armCard = (it, big) => { const own = owns(it.id) && !it.consumable, paid =
     <span class="ar-sw ${it.kind}" ${it.color ? `style="--sw:${it.color}"` : `data-k="${KINDN[it.kind] || ""}"`}></span>
     <b>${esc(it.name)}</b><i>${KINDN[it.kind] || ""}</i>
     <span class="ar-price ${it.cur}">${own ? "Owned" : fmtP(it)}</span>${paid ? `<em class="ar-tag">Cosmetic only</em>` : ""}</button>`; };
-function armInspector() { const it = itemById(ARM.sel); if (!it) return `<div class="ar-insp ar-empty" data-occ><span class="m-lab">Armory</span><p class="m-sub">Hover an item to see it on your loadout. Click one to look closer.</p></div>`;
+function armInspector() { const it = itemById(ARM.sel); if (!it) return `<div class="ar-insp ar-empty"><span class="m-lab">Armory</span><p class="m-sub">Hover an item to see it on your loadout. Click one to look closer.</p></div>`;
   const own = owns(it.id) && !it.consumable, c = canBuy(it.id), paid = it.cur === "robux", live = it.kind === "paint";
   const wearing = live && ARM.base === it.color;
   let act = "";
@@ -1402,7 +1402,7 @@ function armInspector() { const it = itemById(ARM.sel); if (!it) return `<div cl
   else if (ARM.confirm) act = `<div class="ar-confirm"><b>${esc(it.name)} · ${fmtP(it)}</b><span>${paid ? "Cosmetic only · Permanent unlock" + (it.consumable ? " · Used once" : "") : "Permanent unlock"}</span>${paid ? `<span class="ar-test">Test purchase: R$ comes from the test wallet, nothing is charged.</span>` : ""}
       <div class="ar-row"><button class="ar-btn ar-go" data-buy="${it.id}">Confirm</button><button class="ar-btn" data-cancel>Cancel</button></div></div>`;
   else act = `<button class="ar-btn ar-go" data-ask="${it.id}" ${c.ok ? "" : "disabled"}>Unlock · ${fmtP(it)}</button>${c.ok ? "" : `<p class="m-sub warn">${esc(c.why)}</p>`}`;
-  return `<div class="ar-insp" data-occ><div class="ar-ihead"><span class="m-lab">${KINDN[it.kind] || ""}</span>${paid ? `<em class="ar-tag">Cosmetic only</em>` : `<em class="ar-tag free">Earned</em>`}</div>
+  return `<div class="ar-insp"><div class="ar-ihead"><span class="m-lab">${KINDN[it.kind] || ""}</span>${paid ? `<em class="ar-tag">Cosmetic only</em>` : `<em class="ar-tag free">Earned</em>`}</div>
     <h3>${esc(it.name)}</h3><p class="m-sub">${esc(it.holds)}</p>
     ${live ? `<p class="ar-fair">Shows on your Titan and pilot trim. Team outlines never change.</p>` : it.kind === "voice" || it.kind === "vfx" ? `<button class="ar-btn" disabled title="Not recorded yet">▶ Test ${it.kind === "voice" ? "voice" : "VFX"}</button><p class="m-sub">The voice lines and effects aren't made yet, so there's nothing to play.</p>` : it.kind === "pass" || it.kind === "boost" ? "" : `<p class="m-sub">No preview yet: this look arrives with its model.</p>`}
     ${act}${ARM.note ? `<p class="ar-note">${esc(ARM.note)}</p>` : ""}</div>`; }
@@ -1412,7 +1412,7 @@ function armHtml() { const items = itemsIn(ARM.cat);
   else if (ARM.cat === "featured") list = armCard(items[0], true) + `<div class="ar-grid two">${items.slice(1).map((x) => armCard(x)).join("")}</div>`;
   else list = `<div class="ar-grid">${items.map((x) => armCard(x)).join("")}</div>`;
   const lastBuy = META.log[0];
-  return `<section data-pane="armory"><nav class="ar-nav" data-occ>${CATS.map((c) => `<button data-cat="${c.id}" class="${ARM.cat === c.id ? "on" : ""}">${c.name}</button>`).join("")}
+  return `<section data-pane="armory"><nav class="ar-nav">${CATS.map((c) => `<button data-cat="${c.id}" class="${ARM.cat === c.id ? "on" : ""}">${c.name}</button>`).join("")}
       <span class="ar-wallet"><span class="ar-cur scrap" title="Scrap: earned in matches">${META.scrap.toLocaleString()} <i>Scrap</i></span><span class="ar-cur robux" title="Test R$: nothing is charged">${META.robux.toLocaleString()} <i>R$ test</i></span><button class="ar-reset" data-reset title="Put the test wallet back to ${TEST_ROBUX} R$">↺</button></span></nav>
     <div class="ar-col" data-occ>${list}<p class="ar-fairline">Everything you can play with is open to everyone. The Armory only sells looks, sounds and conveniences. ${lastBuy ? `Last: ${esc((itemById(lastBuy.id) || {}).name || lastBuy.id)}${lastBuy.test ? " (test)" : ""}.` : ""}</p></div>
     ${armInspector()}</section>`; }
