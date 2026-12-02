@@ -722,8 +722,8 @@
       if (s.goal && !dead) { const mid = s.way.length > 0, tg = mid ? s.way[0] : s.goal, d = tg.clone().sub(s.pos).setY(0), dist = d.length(), thr = mid || s.through;
         if (dist < (mid ? (s.plan ? 2.2 : 3.5) : s.through ? 7 : .6) || (mid && s.plan && dist < 10 && d.dot(s.vel) < 0)) { if (mid) { s.way.shift(); want = s.vel.clone(); } else { s.goal = null; if (s.plan) planNext(s); else if (!s.through) arrive(s); } }
         // slow at the rate the legs can actually brake, so the stop lands on the spot and never runs past it
-        else if (mid && s.plan) { const nx = s.way.length > 1 ? s.way[1] : s.goal, n2 = nx.clone().sub(tg).setY(0), dn = d.clone().normalize(), cs = n2.lengthSq() > .01 ? dn.dot(n2.normalize()) : 1, vT = GT.speed * clamp((cs + .15) / 1.15, .22, 1); want = dn.multiplyScalar(Math.min(GT.speed, Math.sqrt(vT * vT + 1.2 * acc * dist))); }
-        else want = d.normalize().multiplyScalar(thr ? GT.speed : Math.min(GT.speed, Math.sqrt(1.5 * acc * dist) + .6));
+        else if (mid && s.plan) { const nx = s.way.length > 1 ? s.way[1] : s.goal, n2 = nx.clone().sub(tg).setY(0), dn = d.clone().normalize(), cs = n2.lengthSq() > .01 ? dn.dot(n2.normalize()) : 1, vT = GT.speed * clamp((cs + .15) / 1.15, .22, 1); want = dn.multiplyScalar(Math.min(GT.speed, Math.sqrt(vT * vT + 1.2 * acc * dist)) * (s.spdMul || 1)); }
+        else want = d.normalize().multiplyScalar((thr ? GT.speed : Math.min(GT.speed, Math.sqrt(1.5 * acc * dist) + .6)) * (s.spdMul || 1));
         if (s.pendCover && !mid) appr = clamp(1 - dist / 26, 0, 1); }
       if (!s.goal && s.through && !dead) want = s.vel.clone(); // keep rolling for the frame until the next waypoint is given
       s.apprW = damp(s.apprW, appr, 9, dt); // coming in to cover: already ducking and turning to it
