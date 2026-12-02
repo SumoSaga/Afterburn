@@ -473,7 +473,7 @@
     advance: { file: "ab_mus_battle_advance", loop: 1, gain: .75 }, contact: { file: "ab_mus_battle_contact", loop: 1, gain: .85 }, final: { file: "ab_mus_final_sector", loop: 1, gain: .9 },
     drop: { file: "ab_mus_drop_in", gain: .9 }, titanfall: { file: "ab_mus_titanfall", gain: .9 }, taken: { file: "ab_mus_point_taken", gain: .8 }, lost: { file: "ab_mus_point_lost", gain: .8 },
     sector: { file: "ab_mus_sector_falls", gain: .9 }, victory: { file: "ab_mus_victory", gain: 1 }, defeat: { file: "ab_mus_defeat", gain: 1 },
-    // P104 adaptive score (D minor, ~140 BPM): opening plays once at the drop, then field / contact / pressure / last stand loops; rise and fall bridge a change
+    // P105 adaptive score (D minor, ~140 BPM): opening plays once at the drop, then field / contact / pressure / last stand loops; rise and fall bridge a change
     opening: { file: "ab_mus_opening", gain: .95 }, field: { file: "ab_mus_field", loop: 1, gain: .8 }, pressure: { file: "ab_mus_pressure", loop: 1, gain: .9 },
     laststand: { file: "ab_mus_last_stand", loop: 1, gain: .95 }, rise: { file: "ab_mus_rise", gain: .85 }, fall: { file: "ab_mus_fall", gain: .8 } };
   const MUSIC_FILES = Object.values(MUSIC).map((c) => c.file);   // all 13 cues are cut (P97); loops are crossfaded so they repeat without a seam

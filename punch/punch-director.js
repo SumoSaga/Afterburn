@@ -118,7 +118,7 @@
     else { if (fo.slid) { slideEnd(); fo.slid = false; } if (fo.was && P.vel.y > 3) sfx("fs_" + surf, { gain: .55, pitch: .95 }); fo.air += dt; fo.vy = P.vel.y; if (fo.canD && !P.canDouble) sfx("fs_jumpkit"); }
     fo.canD = P.canDouble; fo.was = P.grounded || !!P.wall; }
 
-  /* ---------- music (Punch v0.12, P104): an adaptive score ----------
+  /* ---------- music (Punch v0.12, P105): an adaptive score ----------
      Out of a match: the menu tab picks main theme, hangar or star map. In a match the score moves through intensity levels:
        opening  once at the drop (horn call, brass build). It hands over when it ends, or early if a fight starts after 25 s.
        field    (0) the calm, mellow bed while you move and plan.

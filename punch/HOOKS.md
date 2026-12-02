@@ -97,7 +97,7 @@ vault (Audio - Sound and Music Pass). Nothing in the vault or that list is copie
 - All 77 samples the classic bank uses (P95 names and the `ab91_*` files) were free-plan ElevenLabs takes. They are now Creator-plan re-records under the same names, so no bank entry changed.
 - Each re-record is the best of 1-2 takes by spectrum and envelope, trimmed to the transient, cut to the old length, 35 Hz high-pass, EQ-matched to the original (1/3 octave, +-12 dB) and loudness-matched on the first 100 ms with a soft limiter. Raw takes: Afterburn Audio/Raw/2026-12-02 Classic regen/.
 
-## Prototype 104 (Punch v0.12): adaptive score
+## Prototype 105 (Punch v0.12): adaptive score
 - New cues in `punch/music/`: `ab_mus_opening` (60 s, once), loops `ab_mus_field` (-21 LUFS, the quiet bed), `ab_mus_pressure`, `ab_mus_last_stand`, and 8 s `ab_mus_rise` / `ab_mus_fall` bridges. All are D minor at about 140 BPM, with orchestral brass leads (horn calls, trumpet answers). Raw takes are in Afterburn Audio/Music/Adaptive (2026-12-02)/.
 - The director's `score()` replaces the drop sting with the opening. It then picks a level: field 0, contact 1 (heat), pressure 2 (attacker tickets < 40 % or last sector), last stand 3 (tickets < 15 % or overtime).
 - It climbs on the current cue's next bar, playing a rise into pressure and last stand. It drops only after 20 s of calm, playing a fall. Pressure and last stand latch until `OP.batt` changes. A switch is a 2-bar crossfade.
