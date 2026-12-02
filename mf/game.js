@@ -1106,7 +1106,7 @@ const deckSlots = () => { const f = DF(), U2 = FACTIONS[f].units, s = [...LOAD.l
 // each faction's deck carries its own doctrine, and a library of decks saved by name
 const pasOf = (f) => { const b = LOAD.pasBy || (LOAD.pasBy = {}); return f in b ? b[f] : LOAD.passive || ""; };
 const libOf = (f) => { const L = LOAD.decks || (LOAD.decks = {}); return L[f] || (L[f] = []); };
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }   // a declaration, so the rejoin card can use it before this line is reached
 function deckSave(name) { const f = DF(), lib = libOf(f); name = (name || "").trim().slice(0, 32) || FACTIONS[f].name + " deck " + (lib.length + 1); const d = { name, list: LOAD.list[f].slice(), assets: LOAD.assets[f].slice(), tags: { ...(LOAD.tags[f] || {}) }, pas: pasOf(f), pick: Object.fromEntries(LOAD.list[f].map((k) => [k, MAST.pick[k] || ""])), t: Date.now() };
   const i = lib.findIndex((x) => x.name.toLowerCase() === name.toLowerCase()); if (i >= 0) lib[i] = d; else lib.unshift(d); return i >= 0; }
 function deckLoad(i) { const f = DF(), d = libOf(f)[i]; if (!d) return; const U2 = FACTIONS[f].units; LOAD.list[f] = d.list.filter((k) => U2[k]); LOAD.assets[f] = (d.assets || []).filter((k) => UTILS[k] && utilsFor(f).includes(k)); while (LOAD.list[f].length + LOAD.assets[f].length > LIST_MAX) (LOAD.assets[f].length ? LOAD.assets[f] : LOAD.list[f]).pop();
