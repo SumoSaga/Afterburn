@@ -283,7 +283,7 @@
   for (const pk in VOICE) for (const id in VOICE[pk].lines) BANK["vo_" + pk + "_" + id] = { group: VOICE[pk].group, label: VOICE[pk].lines[id], bus: "voice", voice: VOICE[pk].ch, pri: VPRI[id] || 1, tail: 0, layers: [{ id: "voice", s: "vo_" + pk + "_" + id, gain: .55 }] };
   const DEFAULTS = JSON.parse(JSON.stringify(BANK));
   const SAMPLES = [...new Set(Object.values(BANK).concat(Object.values(CLASSIC)).flatMap((d) => d.layers).flatMap((l) => l.synth ? [] : [].concat(l.s)))];
-  const CREDITS = "Sound effects and music generated with ElevenLabs on the paid Creator plan (commercial use allowed). The command and Titan voice lines, and the classic gunfire samples not yet re-recorded (cr_*), are still free-plan placeholders.";
+  const CREDITS = "Sound effects and music generated with ElevenLabs on the paid Creator plan (commercial use allowed). The classic gunfire set was re-recorded on Creator in P103 and EQ-matched to the free-plan originals. The command and Titan voice lines are still free-plan placeholders.";
 
   /* ---------- v0.7: every game event has its own name ----------
      Prototype 94 gave each event in mf/game.js its own sound name (Afterburn vault: Audio - Sound and Music Pass). Until an
@@ -491,7 +491,7 @@
     sting(id) { const e = musEl(id); if (!e) return false; e.a.currentTime = 0; e.g.gain.value = e.c.gain; playEl(e.a); const len = isFinite(e.a.duration) ? e.a.duration : 6; duckMusic(.35, Math.min(len, 8)); return true; },
     cool(dt) { heat = Math.max(0, heat - heat * dt * .35 - dt * .4); } };
 
-  const PUNCH = { version: "0.10", MP3, setGuns, CLASSIC, FALLBACK, live, music, spaceAt, PC_RANGE, BAND, probe: null, spaceForce: null, get space() { return earSpace; }, ears: L, SET, BANK, DEFAULTS, SAMPLES, BUSES, CREDITS, start, play, loop, say, pump, edits, buffers, voicePack: "mil", VOICE,
+  const PUNCH = { version: "0.11", MP3, setGuns, CLASSIC, FALLBACK, live, music, spaceAt, PC_RANGE, BAND, probe: null, spaceForce: null, get space() { return earSpace; }, ears: L, SET, BANK, DEFAULTS, SAMPLES, BUSES, CREDITS, start, play, loop, say, pump, edits, buffers, voicePack: "mil", VOICE,
     cmd(id, o) { return say("vo_" + PUNCH.voicePack + "_" + id, o); }, titan(id, o) { return say("vo_ti_" + id, o); }, get voiceReady() { return voiceReady; },
     get ctx() { return ctx; }, get ready() { return ready; }, get voices() { return voices; }, get meter() { return meter; }, get reduction() { return comp ? comp.reduction : 0; },
     listener(x, y, z, fx, fy, fz) { L.x = x; L.y = y; L.z = z; const l = Math.hypot(fx, fy, fz) || 1; L.fx = fx / l; L.fy = fy / l; L.fz = fz / l; pump(); },
