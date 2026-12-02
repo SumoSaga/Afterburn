@@ -92,3 +92,7 @@ vault (Audio - Sound and Music Pass). Nothing in the vault or that list is copie
 - Automatic classic guns (rate under .15 s: Ember AR, SMG, titan autocannon and their aliases) rotate through Creator-plan re-records of crack, body and mech (`cr_*.wav`), each EQ-matched to the original's spectrum and loudness so no shot jumps out. See the `RR` table next to `CLASSIC`.
 - Their crack, body and sub pitch variation is 1.5x the P95 value, their room send is at least .3, and their room tails fade under the next shot over 0.1 s (`l.ring`) instead of being cut in 0.02 s.
 - Classic mode no longer ducks the ambience bus on every shot (P99 added that; it pumped the background at the fire rate). "new" mode keeps it.
+
+## Prototype 103 (Punch v0.11): licensed classic samples
+- All 77 samples the classic bank uses (P95 names and the `ab91_*` files) were free-plan ElevenLabs takes. They are now Creator-plan re-records under the same names, so no bank entry changed.
+- Each re-record is the best of 1-2 takes by spectrum and envelope, trimmed to the transient, cut to the old length, 35 Hz high-pass, EQ-matched to the original (1/3 octave, +-12 dB) and loudness-matched on the first 100 ms with a soft limiter. Raw takes: Afterburn Audio/Raw/2026-12-02 Classic regen/.
