@@ -81,3 +81,9 @@ vault (Audio - Sound and Music Pass). Nothing in the vault or that list is copie
 - The master compressor attacks at 25 ms, not 12, so each crack gets through before it squeezes.
 - Firing, or a shot or blast within 35 m, dips the music (to 0.5 for your own, 0.7 for others) and the ambience for about a second.
 - Gunfire and blasts within 150 m go through an HRTF panner plus a level balance. Sounds behind you lose their top end and about 2 dB, so front and back read apart. `SET.hrtf = 0` turns the HRTF off.
+
+## Prototype 101 (Punch v0.9): classic gunfire A/B
+- `CLASSIC` holds the P95 bank for every gun, impact, blast, enemy shot, flyby and hit marker (40 entries), on their original samples. The 10 P91 files the pass overwrote are back as `ab91_*.wav`.
+- `SET.guns` is "classic" by default and "new" for the P97 takes. `PUNCH.setGuns(m)` switches them, and Settings has a button to compare.
+- In classic mode the new-only gun names play what they did in P95 (`CLASSIC_ALIAS`, and FALLBACK for weapon and impact events). The compressor, placement and stereo pan are P95's. HRTF and the P99 trim apply to "new" only. The music still dips under fire in both modes.
+- Licence: the classic samples are free-plan ElevenLabs takes, so they are not cleared for sale. They are being regenerated on Creator.
