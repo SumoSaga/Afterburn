@@ -1,4 +1,4 @@
-/* Afterburn: the opening intro (Prototype 115). It plays over the menu on every launch while the game loads:
+/* Afterburn: the opening intro (Prototype 116). It plays over the menu on every launch while the game loads:
    a black screen; a pilot sprints in from the left and the AFTERBURN letters light up as they pass; halfway through the
    word they drop into a slide, then jump off the end of the N, all the while leaving a red glowing trail that curves
    down into the slide and up into the jump. At the top of the jump the pilot bursts into a red star flare that shines
