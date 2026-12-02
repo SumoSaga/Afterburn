@@ -7,18 +7,19 @@
    Esc or Space skips straight to the split. Settings > Display can turn it off or replay it (saved in "ab-intro").
    Plain 2D canvas with no imports beyond mf/logo.js, so it starts before three.js and the game modules have loaded.
    The pilot is a back-lit silhouette posed from the same numbers as mf/figure.js (run, slide, tucked jump). */
-import { layout, tracePath, CAP, route, ROUTE, BURST_T } from "./logo.js";
+import { layout, tracePath, CAP, route, ROUTE, BURST_T, wordmarkSVG } from "./logo.js";
 
 const KEY = "ab-intro", M2U = 4;   // M2U: cap units per metre of pilot (hip .95 m = 3.8 units, so the pilot stands 0.7 of the letters)
 const store = { get: () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } }, set: (v) => { try { localStorage.setItem(KEY, v); } catch (e) { } } };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, sm = (k) => (k = clamp(k, 0, 1), k * k * (3 - 2 * k));
 const canvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
 
-// the look of the finished word for each logo option (A Burn Line, B Field Stencil, C Drop Seam)
+// the look of the finished word for each logo option (A Burn Line, B Field Stencil, C Drop Seam). Hayden picked C with
+// the pilot's trail and star kept as part of the logo (2026-12-02); A and B stay for the preview page.
 const LOOKS = {
   A: { skew: true, keepTrail: true, keepStar: true, fill: (x, oy, s) => grad(x, oy, s, ["#fbf8f2", "#d9d3c8", "#9d978d"]), edge: "#140c0a" },
   B: { skew: false, stencil: true, fill: (x, oy, s) => grad(x, oy, s, ["#d6c79e", "#c8b98f", "#a99a70"]), edge: null },
-  C: { skew: true, split: true, fill: (x, oy, s) => grad(x, oy, s, ["#fbf8f2", "#d9d3c8", "#a8a298"]), fill2: (x, oy, s) => grad(x, oy, s, ["#ffb070", "#f06a34", "#d42a16"]), edge: null } };
+  C: { skew: true, split: true, keepTrail: true, keepStar: true, fill: (x, oy, s) => grad(x, oy, s, ["#fbf8f2", "#d9d3c8", "#a8a298"]), fill2: (x, oy, s) => grad(x, oy, s, ["#ffb070", "#f06a34", "#d42a16"]), edge: "#140c0a" } };
 function grad(x, oy, s, cols) { const g = x.createLinearGradient(0, oy, 0, oy + CAP * s); cols.forEach((c, i) => g.addColorStop(i / (cols.length - 1), c)); return g; }
 
 // a glowing line: wide dim red, a red body, a hot core
@@ -31,34 +32,51 @@ function star(x, px, py, r, len, a) { if (a <= 0) return; x.save(); x.globalComp
   for (const [w, h] of [[Math.max(len, r * 2.2), r * .06], [r * .06, r * 1.2]]) { g = x.createRadialGradient(px, py, 0, px, py, Math.max(w, h)); g.addColorStop(0, "#fff"); g.addColorStop(.12, "#ff6a40"); g.addColorStop(1, "rgba(255,30,10,0)"); x.fillStyle = g; x.beginPath(); x.ellipse(px, py, w, h, 0, 0, 7); x.fill(); }
   x.restore(); }
 
-// the pilot's pose for a moment on the route: limb angles in radians (forward is +), hip drop in metres
-function poseAt(r, time, since) {
-  const f = time * 2 * Math.PI * 2.6, legs = [f, f + Math.PI].map((p) => { const th = .15 + .7 * Math.sin(p); return [th, .25 + 1.4 * Math.max(0, Math.cos(p))]; });
-  const run = { legs, lean: .28, drop: .04 * Math.cos(2 * f), gun: .5, thrust: 0 };
-  if (r.mode === "run") return run;
-  if (r.mode === "slide") { const k = sm(since / .15); const sl = { legs: [[1.35, .05], [.5, 1.9]], lean: -.45, drop: 0, gun: .35, thrust: 0 }; return mix(run, sl, k); }
-  const k = sm(since / .12), sl = { legs: [[1.35, .05], [.5, 1.9]], lean: -.45, drop: 0, gun: .35, thrust: 0 }, tuck = { legs: [[1.15, 1.75], [.8, 1.35]], lean: .12, drop: 0, gun: .2, thrust: 1 };
-  return mix(sl, tuck, k); }
-function mix(a, b, k) { return { legs: a.legs.map((l, i) => [lerp(l[0], b.legs[i][0], k), lerp(l[1], b.legs[i][1], k)]), lean: lerp(a.lean, b.lean, k), drop: lerp(a.drop, b.drop, k), gun: lerp(a.gun, b.gun, k), thrust: lerp(a.thrust, b.thrust, k) }; }
+// the pilot's pose for a moment on the route: limb angles in radians (forward is +), hip drop in metres (down is +)
+// The sprint is keyed like a hand-animated run cycle (contact, load, push-off, heel kick, knee drive, reach), played
+// through a smooth loop; the hips ride on whichever foot is lower, so the planted foot stays on the ground.
+const RUN_KEYS = [[0, .45, .12, .05], [.12, .12, .4, -.05], [.3, -.6, .2, .45], [.45, -.35, 1.7, .3], [.62, .55, 2.05, -.1], [.8, .95, 1.15, -.25], [.92, .7, .35, -.1]];
+function runLeg(ph) { ph = ((ph % 1) + 1) % 1; const K = RUN_KEYS, n = K.length; let i = n - 1; for (let j = 0; j < n; j++) if (K[j][0] <= ph) i = j;
+  const P = (j) => { const a = K[((j % n) + n) % n], wrap = Math.floor(j / n); return [a[0] + wrap, a[1], a[2], a[3]]; }, p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2), u = (ph - p1[0]) / (p2[0] - p1[0]);
+  const cr = (a, b, c, d) => .5 * (2 * b + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (-a + 3 * b - 3 * c + d) * u * u * u);   // Catmull-Rom
+  return [1, 2, 3].map((q) => cr(p0[q], p1[q], p2[q], p3[q])); }
+const depth = ([th, kn]) => .42 * Math.cos(th) + .42 * Math.cos(th - kn) + .07;   // how far below the hip a leg's sole reaches
+const easeBack = (k, o = 1.6) => (k = clamp(k, 0, 1), 1 + (o + 1) * (k - 1) ** 3 + o * (k - 1) ** 2);   // overshoots, then settles
+function poseAt(r, time, since, rt) {
+  const ph = time * 1.75, legs = [runLeg(ph), runLeg(ph + .5)], bob = Math.sin(ph * 4 * Math.PI);
+  const air = .035 * Math.max(0, Math.sin((ph * 2 % 1 - .22) / .3 * Math.PI)) * ((ph * 2 % 1) > .22 && (ph * 2 % 1) < .52 ? 1 : 0);   // the flight between strides
+  const run = { legs, lean: .36 + .05 * bob, drop: Math.min(.09, .95 - Math.max(depth(legs[0]), depth(legs[1]))) - air, gun: .55 + .09 * bob, thrust: 0 };
+  // a gather step just before the slide: dip and lean in
+  if (r.mode === "run") { const pre = sm(1 - (-rt) / .14); if (pre > 0) { run.drop += .1 * pre; run.lean += .12 * pre; } return run; }
+  const slide = { legs: [[1.4, .02, -.35], [.45, 1.95, .2]], lean: -.42, drop: 0, gun: .3, thrust: 0 };
+  if (r.mode === "slide") { const k = easeBack(since / .16), P = mix(run, slide, sm(since / .1)); P.legs[0][0] = lerp(run.legs[0][0], slide.legs[0][0], k); P.lean = lerp(run.lean, slide.lean, easeBack(since / .2, 2.2));
+      P.drop += (Math.sin(time * 90) * .006 + Math.sin(time * 57) * .004) * (since > .12 ? 1 : 0);   // judder on the ground
+      const load = sm((since - (ROUTE.slideT - .14)) / .14); if (load > 0) { P.lean = lerp(P.lean, .3, load); P.legs[1] = [lerp(P.legs[1][0], 1.0, load), lerp(P.legs[1][1], 1.9, load), 0]; P.drop += .04 * load; }   // gather to spring
+      return P; }
+  // the jump: legs drive straight first (the push), then snap into a tuck as the thrusters light
+  const push = { legs: [[-.1, .15, .5], [-.25, .3, .5]], lean: .3, drop: 0, gun: .4, thrust: .6 }, tuck = { legs: [[1.2, 1.85, -.2], [.85, 1.5, -.1]], lean: .1, drop: 0, gun: .15, thrust: 1 };
+  if (since < .09) return mix(slide, push, sm(since / .09));
+  return mix(push, tuck, easeBack((since - .09) / .18, 1.2)); }
+function mix(a, b, k) { return { legs: a.legs.map((l, i) => [lerp(l[0], b.legs[i][0], k), lerp(l[1], b.legs[i][1], k), lerp(l[2] || 0, b.legs[i][2] || 0, k)]), lean: lerp(a.lean, b.lean, k), drop: lerp(a.drop, b.drop, k), gun: lerp(a.gun, b.gun, k), thrust: lerp(a.thrust, b.thrust, k) }; }
 
 // two-bone reach: the elbow for a shoulder S reaching T with bone lengths a and b, bending downward
 function reach(S, T, a, b) { const dx = T[0] - S[0], dy = T[1] - S[1], d = clamp(Math.hypot(dx, dy), .01, a + b - .001), ang = Math.atan2(dy, dx), A = Math.acos(clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1));
   return [S[0] + Math.cos(ang + A) * a, S[1] + Math.sin(ang + A) * a]; }
 
 // draw the pilot side-on facing right, hip at (hx, hy) in pixels, k pixels per metre; returns the pack nozzle point
-function drawPilot(x, hx, hy, k, P) {
+function drawPilot(x, hx, hy, k, P, col) {
   const down = (a) => [Math.sin(a), Math.cos(a)], at = (p, a, l) => { const d = down(a); return [p[0] + d[0] * l * k, p[1] + d[1] * l * k]; };
   const hip = [hx, hy + P.drop * k], up = [Math.sin(P.lean), -Math.cos(P.lean)], fw = [Math.cos(P.lean), Math.sin(P.lean)];
   const T = (p, u, f) => [p[0] + (up[0] * u + fw[0] * f) * k, p[1] + (up[1] * u + fw[1] * f) * k];
   const neck = T(hip, .52, 0), sh = T(hip, .46, .02), head = T(hip, .7, .03);
   const seg = (a, b, w) => { x.lineWidth = w * k; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); };
-  const leg = ([th, kn]) => { const knee = at(hip, th, .42), ank = at(knee, th - kn, .42); seg(hip, knee, .22); seg(knee, ank, .17); x.beginPath(); x.arc(knee[0], knee[1], .105 * k, 0, 7); x.fill();
-    const fa = th - kn + Math.PI / 2 - .1, toe = at(ank, fa, .24), heel = at(ank, fa, -.07); seg(heel, toe, .14); };
+  const leg = ([th, kn, an = 0]) => { const knee = at(hip, th, .42), ank = at(knee, th - kn, .42); seg(hip, knee, .22); seg(knee, ank, .17); x.beginPath(); x.arc(knee[0], knee[1], .105 * k, 0, 7); x.fill();
+    const fa = th - kn + Math.PI / 2 - .1 - an, toe = at(ank, fa, .24), heel = at(ank, fa, -.07); seg(heel, toe, .14); };
   // the rifle: held across the chest, muzzle low while running, up in the slide
   const ga = P.lean + P.gun, gd = [Math.cos(ga), Math.sin(ga)], stock = T(hip, .36, .1), G = (l) => [stock[0] + gd[0] * l * k, stock[1] + gd[1] * l * k];
-  x.save(); x.fillStyle = x.strokeStyle = "#050404"; x.lineCap = "round"; x.lineJoin = "round";
+  x.save(); x.fillStyle = x.strokeStyle = col || "#050404"; x.lineCap = "round"; x.lineJoin = "round";
   // far side first, a touch lighter so the near limbs read over them
-  x.fillStyle = x.strokeStyle = "#1c0f0c"; leg(P.legs[1]); const shF = T(hip, .46, -.03), gripF = G(.5), elF = reach(shF, gripF, .29 * k, .27 * k); seg(shF, elF, .13); seg(elF, gripF, .11); x.fillStyle = x.strokeStyle = "#050404";
+  x.fillStyle = x.strokeStyle = col || "#1c0f0c"; leg(P.legs[1]); const shF = T(hip, .46, -.03), gripF = G(.5), elF = reach(shF, gripF, .29 * k, .27 * k); seg(shF, elF, .13); seg(elF, gripF, .11); x.fillStyle = x.strokeStyle = col || "#050404";
   // torso and plate carrier
   x.beginPath(); for (const [u, f] of [[-.06, -.16], [-.06, .15], [.28, .21], [.5, .17], [.54, -.15], [.3, -.19]]) { const p = T(hip, u, f); x.lineTo(p[0], p[1]); } x.closePath(); x.fill();
   // jump pack with two nozzles on the back
@@ -102,7 +120,7 @@ function drawCapsule(x, cx, cy, w, h, t) {
 export function playIntro(opts = {}) {
   let el = document.getElementById("intro"); if (!el) { el = document.createElement("div"); el.id = "intro"; document.body.appendChild(el); }
   el.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:transparent;cursor:none"; el.innerHTML = "";
-  const look = LOOKS[opts.logo] || LOOKS[window.AB_LOGO] || LOOKS.A, cv = canvas(1, 1), ctx = cv.getContext("2d"); cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%"; el.appendChild(cv);
+  const look = LOOKS[opts.logo] || LOOKS[window.AB_LOGO] || LOOKS.C, cv = canvas(1, 1), ctx = cv.getContext("2d"); cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%"; el.appendChild(cv);
   const reduce = matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   let W, H, D, s, ox, oy, wordW, S, Sx, Lo, Hi, Mk, Mx, sparks = [], embers = [];
   const { glyphs, width } = layout(); wordW = width;
@@ -114,7 +132,7 @@ export function playIntro(opts = {}) {
     Lo = canvas(W, H); let x = Lo.getContext("2d"); x.beginPath(); tracePath(x, glyphs, ox, oy, s, sk); let g = x.createLinearGradient(0, oy, 0, oy + CAP * s); g.addColorStop(0, "#4a2f2a"); g.addColorStop(1, "#140b0a"); x.fillStyle = g; x.fill("evenodd");
     x.lineWidth = s * .12; x.strokeStyle = "rgba(255,80,50,.55)"; x.stroke();
     Hi = canvas(W, H); x = Hi.getContext("2d");
-    if (look.split) { for (const [i0, i1, f] of [[0, 5, look.fill], [5, 9, look.fill2]]) { x.beginPath(); tracePath(x, glyphs.slice(i0, i1), ox, oy, s, sk); x.fillStyle = f(x, oy, s); x.fill("evenodd"); } }
+    if (look.split) { for (const [i0, i1, f] of [[0, 5, look.fill], [5, 9, look.fill2]]) { x.beginPath(); tracePath(x, glyphs.slice(i0, i1), ox, oy, s, sk); x.fillStyle = f(x, oy, s); x.fill("evenodd"); if (look.edge) { x.lineWidth = s * .18; x.strokeStyle = look.edge; x.stroke(); } } }
     else { x.beginPath(); tracePath(x, glyphs, ox, oy, s, sk); x.fillStyle = look.fill(x, oy, s); x.fill("evenodd"); if (look.edge) { x.lineWidth = s * .18; x.strokeStyle = look.edge; x.stroke(); } }
     if (look.stencil) { x.globalCompositeOperation = "destination-out"; for (const g2 of glyphs) if ("AERB".includes(g2.ch)) x.fillRect(ox + (g2.x + g2.w * .5 - .22) * s, oy - 2, s * .44, CAP * s + 4); }
     if (look.split) { x.globalCompositeOperation = "destination-out"; x.fillRect(W / 2 - s * .18, 0, s * .36, H); }
@@ -155,8 +173,11 @@ export function playIntro(opts = {}) {
       Mx.globalCompositeOperation = "source-in"; Mx.drawImage(Hi, 0, 0); Mx.globalCompositeOperation = "source-atop"; const over = 1 - sm((burstK - .3) / 1.2); if (over > 0) { const h = Mx.createLinearGradient(L0, 0, L0 + s * 14, 0); h.addColorStop(0, `rgba(255,235,215,${.95 * over})`); h.addColorStop(1, `rgba(255,120,80,${.25 * over})`); Mx.fillStyle = h; Mx.fillRect(0, 0, W, H); }
       x.drawImage(Mk, 0, 0); }
     // the pilot, back-lit by their own trail
-    if (alive) { const since = R.mode === "slide" ? rt : R.mode === "jump" ? rt - ROUTE.slideT : 0, P = poseAt(R, t, since), k = s * M2U, hx = U(R.x), hy = V(R.y);
+    if (alive) { const since = R.mode === "slide" ? rt : R.mode === "jump" ? rt - ROUTE.slideT : 0, P = poseAt(R, t, since, rt), k = s * M2U, hx = U(R.x), hy = V(R.y);
       if (P.thrust > 0) { x.save(); x.globalCompositeOperation = "lighter"; const fl = s * (2.4 + Math.sin(t * 60) * .3) * P.thrust, nx = hx - .3 * k, ny = hy - .1 * k, g = x.createRadialGradient(nx, ny, 0, nx, ny, fl); g.addColorStop(0, "rgba(255,240,210,.95)"); g.addColorStop(.3, "rgba(255,90,40,.7)"); g.addColorStop(1, "rgba(255,30,10,0)"); x.fillStyle = g; x.beginPath(); x.ellipse(nx - fl * .3, ny + fl * .5, fl * .45, fl, .5, 0, 7); x.fill(); x.restore(); }
+      // afterimages: the last few hundredths of a second, smeared in red behind them
+      const sinceAt = (q) => q < 0 ? 0 : q < ROUTE.slideT ? q : q - ROUTE.slideT;
+      x.save(); for (const [lag, a] of [[.06, .22], [.03, .38]]) { const q = rt - lag, R2 = route(q); if (q < rt0) continue; drawPilot(x, U(R2.x), V(R2.y), k, poseAt(R2, t - lag, sinceAt(q), q), `rgba(110,18,10,${a})`); } x.restore();
       x.save(); x.shadowColor = "rgba(255,55,25,.95)"; x.shadowBlur = 16 * D; const out = drawPilot(x, hx, hy, k, P); x.restore();
       x.save(); x.globalCompositeOperation = "lighter"; const g = x.createRadialGradient(out.visor[0], out.visor[1], 0, out.visor[0], out.visor[1], s * .45); g.addColorStop(0, "rgba(255,220,190,1)"); g.addColorStop(.35, "rgba(255,70,40,.7)"); g.addColorStop(1, "rgba(255,40,20,0)"); x.fillStyle = g; x.beginPath(); x.ellipse(out.visor[0], out.visor[1], s * .45, s * .2, 0, 0, 7); x.fill(); x.restore();
       if (R.mode === "slide" && R.k < .9 && Math.random() < .9) for (let i = 0; i < 3; i++) sparks.push({ x: hx + s * 2.2, y: V(10), vx: -(80 + Math.random() * 260) * D, vy: -(40 + Math.random() * 160) * D, life: .25 + Math.random() * .3 }); }
@@ -193,5 +214,7 @@ function wireSettings() { const b = document.getElementById("s-intro"), r = docu
   b.addEventListener("click", () => { store.set(store.get() === "off" ? "on" : "off"); label(); });
   if (r) r.addEventListener("click", () => playIntro()); }
 wireSettings();
+// the logo in the menu bar, in place of the plain AFTERBURN text (the build tag stays beside it)
+for (const b of document.querySelectorAll(".m-brand")) { const tag = b.querySelector("small"); b.innerHTML = wordmarkSVG({ id: "mb" }); if (tag) b.appendChild(tag); }
 const first = document.getElementById("intro");
 if (first) { if (store.get() === "off") first.remove(); else playIntro(); }

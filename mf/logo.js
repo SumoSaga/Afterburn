@@ -35,3 +35,22 @@ export function route(t) { const R = ROUTE;
   const k = u / R.jumpT;   // eased both ends: the line curves up out of the slide and levels off at the top
   return { x: x0 + v0 * u - 4 * u * u, y: R.slideY - rise * k * k * (3 - 2 * k), mode: "jump", k }; }
 export const BURST_T = ROUTE.slideT + ROUTE.jumpT;
+
+/* The finished logo (option C, Drop Seam, picked by Hayden 2026-12-02) as an SVG string: AFTER in steel, BURN in ember,
+   the pilot's red trail behind the letters from the run, down into the slide and up off the N, and the star where they
+   burst. The menu bar shows it; the same string exports as the logo file. */
+export function wordmarkSVG({ seam = true, id = "ab" } = {}) {
+  const { glyphs, width } = layout(), d = (gl) => gl.map((g) => g.p.map((ring) => ring.map(([x, y], i) => (i ? "L" : "M") + (+(g.x + x + SKEW * (y - CAP)).toFixed(2)) + " " + y).join("") + "Z").join("")).join("");
+  const pts = []; for (let t = -1.4; t <= BURST_T + 1e-6; t += 1 / 60) { const p = route(Math.min(t, BURST_T)); pts.push(p.x.toFixed(2) + " " + p.y.toFixed(2)); }
+  const B = route(BURST_T), x0 = -4, y0 = -7, w = B.x + 6 - x0, h = 18;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${w.toFixed(1)} ${h}" role="img" aria-label="Afterburn"><defs>` +
+    `<linearGradient id="${id}s" x1="0" y1="0" x2="0" y2="10" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fbf8f2"/><stop offset=".55" stop-color="#d9d3c8"/><stop offset="1" stop-color="#a8a298"/></linearGradient>` +
+    `<linearGradient id="${id}e" x1="0" y1="0" x2="0" y2="10" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffb070"/><stop offset=".55" stop-color="#f06a34"/><stop offset="1" stop-color="#d42a16"/></linearGradient>` +
+    `<radialGradient id="${id}g"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#ffb090"/><stop offset="1" stop-color="#ff3010" stop-opacity="0"/></radialGradient></defs>` +
+    `<polyline points="${pts.join(" ")}" fill="none" stroke="#ff2a14" stroke-opacity=".35" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<polyline points="${pts.join(" ")}" fill="none" stroke="#ff6a3a" stroke-width=".55" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<polyline points="${pts.join(" ")}" fill="none" stroke="#ffe0c8" stroke-width=".18" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path d="${d(glyphs.slice(0, 5))}" fill="url(#${id}s)" fill-rule="evenodd" stroke="#140c0a" stroke-width=".18"/>` +
+    `<path d="${d(glyphs.slice(5))}" fill="url(#${id}e)" fill-rule="evenodd" stroke="#140c0a" stroke-width=".18"/>` +
+    (seam ? `<rect x="${(width / 2 + 1 - .09).toFixed(2)}" y="-1" width=".18" height="12" fill="#140c0a"/>` : "") +
+    `<ellipse cx="${B.x.toFixed(2)}" cy="${B.y}" rx="5.5" ry=".22" fill="url(#${id}g)"/><ellipse cx="${B.x.toFixed(2)}" cy="${B.y}" rx=".22" ry="3" fill="url(#${id}g)"/><circle cx="${B.x.toFixed(2)}" cy="${B.y}" r="1.3" fill="url(#${id}g)"/></svg>`; }
