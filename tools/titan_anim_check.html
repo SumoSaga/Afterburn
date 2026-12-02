@@ -1,0 +1,35 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Titan mount check</title>
+<style>html,body{margin:0;overflow:hidden;background:#000}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script src="../cb/genbuild.js"></script><script src="../cb/machines.js"></script><script src="../cb/soldiers.js"></script><script src="../cb/cbmechdata.js"></script><script src="../cb/cbmech.js"></script><script src="../cb/cbnature.js"></script><script src="../cb/cbweather.js"></script>
+<script type="module">
+/* Titan arsenal animation check (2026-12-02): the game's own block Titan from makeRig with the new arsenal fitted by
+   mf/tarsenal.js, driven through the same state the game sends (recoil, reload, rk, ecd) at 30 fps.
+   Records every arm joint's local turn per frame (the gate: 20 deg) and lets the driver screenshot chosen frames. */
+import { THREE, U, scene, cam, render, renderer, grad, sun, hemi } from "../mf/engine.js";
+import { makeRig } from "../mf/titan.js";
+sun.color.set("#fff1dc"); sun.intensity = 2.6; hemi.color.set("#cfd8e8"); hemi.groundColor.set("#5a4a3a"); hemi.intensity = 1.4;
+const DT = 1 / 30; let R = null, F = 0, ST = null, prevQ = null, worst = null, view = "34";
+// the script: what the game would send at frame f
+const SHOTS = [30, 36, 42], QF = 84, RL = [120, 186], EF = 196, END = 345;
+function stateAt(f) { const s = { speed: 0, kneel: 0, hatch: 0, aimYaw: 0, aimPitch: 0, punch: 0, limp: false };
+  let rc = 0; for (const k of SHOTS) if (f >= k) rc = Math.max(rc, 1 - (f - k) * DT * 6); s.recoil = Math.max(0, rc);
+  s.reload = f >= RL[0] && f < RL[1] ? (f - RL[0]) / (RL[1] - RL[0]) : -1;
+  s.rk = f >= QF ? Math.max(0, 12 - (f - QF) * DT) : 0; s.ecd = f >= EF ? Math.max(0, 10 - (f - EF) * DT) : 0; return s; }
+const JOINTS = () => ({ R_up: R.armR.up, R_fore: R.armR.fore, L_up: R.armL.up, L_fore: R.armL.fore, R_hand: R.armR.hand, L_hand: R.armL.hand });
+window.TAC = {
+  setup(cls, lo) { for (const o of [...scene.children]) { if (o.userData.tac) o.removeFromParent(); else if (!o.isLight && o !== window._ground) o.visible = false; }
+    if (!window._ground) { const g = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new THREE.MeshToonMaterial({ color: "#6f6656" })); g.receiveShadow = true; scene.add(g); window._ground = g; }
+    R = makeRig("you", { cls, lo }); R.root.userData.tac = true; scene.add(R.root); F = 0; prevQ = null; worst = { deg: 0, joint: "", frame: 0, clip: "" }; R.pose(DT, stateAt(0));
+    return { fitted: !!R.arsenal, prim: lo.prim }; },
+  stepTo(f) { while (F < f) { F++; const s = stateAt(F); R.pose(DT, s); R.root.updateMatrixWorld(true);
+      const q = {}; for (const [k, o] of Object.entries(JOINTS())) q[k] = o.quaternion.clone();
+      if (prevQ) for (const k in q) { const d = THREE.MathUtils.radToDeg(prevQ[k].angleTo(q[k])); if (d > worst.deg) worst = { deg: +d.toFixed(2), joint: k, frame: F, phase: F < 30 ? "equip" : F < 75 ? "fire" : F < RL[0] ? "q" : F < RL[1] ? "reload" : "e" }; }
+      prevQ = q; } return { F, worst }; },
+  shoot(v) { view = v; const box = new THREE.Box3().setFromObject(R.root), c = box.getCenter(new THREE.Vector3()), h = box.max.y - box.min.y;
+    const dir = v === "side" ? new THREE.Vector3(1, .08, 0) : new THREE.Vector3(.75, .3, -1); dir.normalize();
+    cam.fov = 30; cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); cam.position.copy(c).addScaledVector(dir, h * 2.05); cam.lookAt(c); cam.updateMatrixWorld();
+    for (let i = 0; i < 3; i++) render(i * .1, .1); return h / U; },
+  END, SHOTS, QF, RL, EF };
+window.TAC_READY = true;
+</script></body></html>
