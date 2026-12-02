@@ -1,6 +1,8 @@
 /* Gemini v4.1 tuning (the spec afterburnTacticalUpdateV4_1). Built as an A/B switch in Prototype 93 and folded in as the
    only tuning in Prototype 106 (Hayden, 2026-12-02): there is no baseline to switch back to, no ?tuning= flag and no button.
-   Each number is read through V4 where it is used, so this file stays the one place to retune the spec. */
+   Each number is read through V4 where it is used, so this file stays the one place to retune the spec.
+   Changed since: Prototype 107 drops the spec's 105 unscoped Heavy Sniper (Hayden, 2026-12-02); it one-taps from the hip
+   too and is balanced by a very wide hip cone in HANDLING.sniper (mf/game.js) instead. */
 import { CFG, saveCfg } from "./engine.js";
 
 /* Players who had the old switch saved get the stale key cleared. */
@@ -11,7 +13,7 @@ export const V4 = {
     link2: .10, link3: .15, finalNeutral: 15, finalCapture: 15, finalRespawnDelay: 2, overtimeGrace: 15, overtimeDecay: 1.25,
     rallyMult: 1.15, rallySec: 10 },
   move: { jumpGrace: .18, mantleGrace: .22, mantleCos: Math.cos(35 * Math.PI / 180), mantleUp: 1.6, cueSpeed: 11, evadeSpeed: 11.5, evadePenalty: .25 },
-  guns: { sniperHip: 105, sniperAds: 135, sniperAdsSec: .32, swapSide: .35, lmgCrouchSpread: .7, lmgCrouchReload: 2.8, smgParkour: .85,
+  guns: { swapSide: .35, lmgCrouchSpread: .7, lmgCrouchReload: 2.8, smgParkour: .85,
     grenadierDirect: 95, grenadierStructure: 1.5, railGlint: .35, magPull: .5, stimRadius: 10, stimSpeed: 1.25, sonarAcc: 1.1 },
   stance: {
     assault: { cap: 1, splash: 0, pin: 1, lane: 1, sprint: 1 },

@@ -222,7 +222,7 @@ const HANDLING = { lmg: { hip: .03, bloom: .0035, most: .03, rec: .07, move: .02
   shotgun: { hip: .055, bloom: .012, most: .024, rec: .08, move: .01, air: .02, ads: .04, back: .7, loop: 2, kick: [[2.6, .35], [2.6, -.4]] },
   longrifle: { hip: .04, bloom: .02, most: .05, rec: .07, move: .03, air: .05, ads: .0003, back: .75, loop: 4, kick: [[1.5, .2], [1.6, -.18], [1.5, .3], [1.6, -.26]] },
   grenadier: { hip: .006, bloom: .006, most: .02, rec: .06, move: .004, air: .01, ads: .003, back: .8, loop: 2, kick: [[1.6, .1], [1.6, -.1]] },
-  sniper: { hip: .07, bloom: .035, most: .06, rec: .05, move: .05, air: .08, ads: .0001, back: .8, loop: 2, kick: [[3.4, .5], [3.4, -.45]] },
+  sniper: { hip: .11, bloom: .035, most: .06, rec: .05, move: .07, air: .12, ads: .0001, back: .8, loop: 2, kick: [[3.4, .5], [3.4, -.45]] },
   pistol: { hip: .014, bloom: .008, most: .03, rec: .12, move: .006, air: .012, ads: .0025, back: .65, loop: 6, kick: [[1, .14], [1.05, -.1], [1, .2], [1.05, -.16], [1, .1], [1.05, -.2]] } };
 const KITS = { shield: ["Field Shield", "A dome 6 metres across where you stand, for 10 seconds. Your troopers inside take a third of the damage from anything outside it. For holding a point while your squads take it. 30 seconds to come back."], grapple: ["Grapple Hook", "A 28 metre line that pulls you to what it bites. Let go with Q or by jumping and you keep the speed. 14 seconds to come back, less if you let go early. You cannot fire while it reels."], stim: ["Stim Boost", "40 percent faster for 3.5 seconds, and your health starts coming back at once. 18 seconds to come back."],
   sonar: ["Sonar Pulse", "Two pulses over 4 seconds that show you every enemy within 20 metres through walls, and put their squads on your map. 20 seconds to come back."], phase: ["Phase Shift", "Two seconds out of the world. Nothing can hurt you or see you, and you cannot fire. 22 seconds to come back."], decoy: ["Holo-Decoy", "A copy of you that runs on ahead and draws their fire for 5 seconds, or until it is hit. Two charges, 12 seconds each."] };
@@ -265,8 +265,7 @@ function huntStep(dt) { for (const [k, v] of FOOT) { const n = v - 5 * dt; if (n
   if (me && !wasHunted) say("You have been loud against their mechs. They are sending troops after you.", 3); wasHunted = me; }
 /* Gemini v4.1 weapon numbers (Prototype 93, the only tuning since Prototype 106) */
 patchTable(PW, { longrifle: { mag: 12 }, carbine: { pin: .8 }, shotgun: { dmg: [16, 4], max: 24 }, revolver: { hs: 2 },
-  sniper: { desc: "Full scope (held a third of a second) or a head shot does 135 and puts a pilot down at any range. From the hip or half way up the sights the body shot is 105. One to the body still drops any ordinary trooper. It fires once every second and a half." } });
-const sniperDmg = (w, dm) => (w === PW.sniper && (P.adsT || 0) < V4.guns.sniperAdsSec ? dm * V4.guns.sniperHip / V4.guns.sniperAds : dm);
+  sniper: { desc: "Every hit does 135 and puts a pilot down, scoped or not. Down the scope it goes where you aim at any range. From the hip the cone is very wide, wider still on the run or in the air, so a no-scope is a gamble past a few metres. One to the body drops any ordinary trooper. It fires once every second and a half." } });
 const dmgAt = (w, d) => (P.campDmg || 1) * (w.max && d > w.max ? 0 : lerp(w.dmg[0], w.dmg[1], clamp((d - w.rng[0]) / (w.rng[1] - w.rng[0]), 0, 1)));
 /* The Pilot tab's two bars and the real numbers behind them. Shots are worked out from the gun's own figures. */
 const TROOP_HP = 84, HEAVY_HP = 280, bar5 = (n) => "<i>" + "&#9632;".repeat(n) + "<s>" + "&#9632;".repeat(5 - n) + "</s></i>";
@@ -586,7 +585,7 @@ function fireCarbine() { const w = pw(); if (w.lob) { P.ammo--; snd(w.snd, { pit
   const sp = cone(w), spray = w.pellets ? lerp(w.spread, w.ads, P.ads) : 0; kickGun(w); const from = muzzleAt(.2, .16, .7); flash(from, "#ffc477", 900, .06); let marked = false, shown = 0;
   for (let k = 0; k < (w.pellets || 1); k++) { if (w.pellets) { aimCone(spray); const dd = _d.clone(); aimCone(sp * .5); _d.add(dd).sub(_f).normalize(); } else aimCone(sp);
     let best = rayWorld(_o, _d, 220); const gh = gruntHit(_o, _d, best); best = gh.best; const th = titanHit(_o, _d, best, "you"); best = th.best; const rh = rpHit(_o, _d, best); best = rh.best;
-    const end = _o.clone().addScaledVector(_d, best), eu = toU(end), dm = sniperDmg(w, dmgAt(w, best)); if (shown++ < 3) tracer(from, eu, "#ffd890", 9000, .5); if (k === 0) netShot(end, 0);
+    const end = _o.clone().addScaledVector(_d, best), eu = toU(end), dm = dmgAt(w, best); if (shown++ < 3) tracer(from, eu, "#ffd890", 9000, .5); if (k === 0) netShot(end, 0);
     const mark = (head) => { if (!marked) { marked = true; snd(head ? "hit_head" : "hit_body"); } markHit(.12); };
     if (rh.hit) { if (dm > 0) { const head = end.y - rh.rp.pos.y > rh.rp.h * .82; relay("phit", [rh.rp.slot, Math.round(dm * (head ? w.hs : 1)), head ? 1 : 0]); if (k < 2) snd("impact_body", { pos: xyz(end) }); mark(head); } }
     else if (th.who) { hurtTitan(th.who, w.pellets ? .2 : .5); if (!marked) { marked = true; snd("hit_titan", { gain: .7 }); } markHit(.08); if (k < 3) puff(eu, { n: 6, color: th.who.shield > 0 ? "#8fe0f0" : "#ffe9b0", hot: 3, size: 2, life: .2, vel: () => V3((rnd() - .5) * 70, rnd() * 50, (rnd() - .5) * 70) }); }
