@@ -286,14 +286,25 @@ function roleBars(r, big) { if (!r) return ""; return `<div class="roles${big ? 
 /* picture cards for the Pilot tab: the item itself, its name, and two small bars for how it does against pilots and troops */
 const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 const ANTIG = { mag: "maglauncher", arc: "arccannon", rail: "charge", seeker: "seeker" };
-const gunIcon = (k) => iconOf("g:" + k, () => gunProp(k, gunMat)), itemIcon = (k) => iconOf("h:" + k, () => heldProp(k), { w: 84, h: 72, yaw: -.7, pitch: .55 });
+/* a card's picture is the studio export when the Exports folder is linked (Prototype 119), the built model when it isn't; the
+   key carries the export's load count, so a re-export draws a new picture. Ordnance and kits are keyed as ember.js keys them. */
+const gunIcon = (k) => { const v = EMBER.menuV(k); return iconOf("g:" + k + (v ? "@" + v : ""), () => (v && EMBER.menuModel(k)) || gunProp(k, gunMat)); };
+const itemIcon = (k, sl) => { const ek = (sl === "ord" ? "ord:" : "kit:") + k, v = EMBER.menuV(ek);
+  return iconOf("h:" + k + (v ? "@" + v : ""), () => (v && EMBER.menuModel(ek)) || heldProp(k), v ? { w: 84, h: 72, yaw: -Math.PI / 2 + .55, pitch: .4 } : { w: 84, h: 72, yaw: -.7, pitch: .55 }); };
 const pips = (n) => `<s>${[1, 2, 3, 4, 5].map((i) => `<u class="${i <= Math.round(n) ? "on" : ""}"></u>`).join("")}</s>`;
 const miniRole = (r) => (r ? `<i class="mr"><em>Pilots</em>${pips(r[0])}<em>Troops</em>${pips(r[1])}</i>` : "");
 const gc = (attr, k, name, img, on, r, small) => `<button data-${attr}="${k}" data-gfocus="${attr}" class="gc ${on ? "on" : ""}${small ? " sm" : ""}"><span class="gi">${img ? `<img src="${img}" draggable="false">` : ""}</span><b>${name}</b>${miniRole(r)}</button>`;
 // the Titan tab's pictures: the gun or the module as it sits on your mech, and drawn signs for the cores and kits
 const hpKey = (slot, k) => "tp:" + BYF[LOAD.side][LOAD.chassis] + slot + k;
-function hpIcon(slot, k) { if (slot === "x" || slot === "kit") return signOf(k, slot === "x" ? "#f6c868" : "#8fe0f0"); const cls = LOAD.chassis, mech = BYF[LOAD.side][cls];
-  return iconLater(hpKey(slot, k), () => { const r = makeRig("you", { cls, mech, lo: fixLoadout(cls, { ...LOAD.tlo[cls], [slot]: k }), accent: LOAD.paint }), o = slot === "prim" ? r.gun : r.mods[slot]; if (!o) return null; o.removeFromParent(); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); return o; }, slot === "prim" ? {} : { w: 84, h: 72, yaw: -.7, pitch: .35 }); }
+/* The Titan arsenal (Prototype 113) hangs its models on the rig: the gun and Q pod on their joints, but the gun shield on the gun
+   and the anchor on the shins, and the coax as a kit, so those come from the arsenal itself (Prototype 119); the cores and the
+   other chassis kits have no one model and keep a drawn sign. */
+function hpIcon(slot, k) { if (slot === "x" || (slot === "kit" && k !== "coax")) return signOf(k, slot === "x" ? "#f6c868" : "#8fe0f0"); const cls = LOAD.chassis, mech = BYF[LOAD.side][cls];
+  return iconLater(hpKey(slot, k), () => { const r = makeRig("you", { cls, mech, lo: fixLoadout(cls, { ...LOAD.tlo[cls], [slot]: k }), accent: LOAD.paint }), A = r.arsenal;
+    const it = A && (slot === "e" ? A.e && A.e[0] : slot === "kit" ? A.kit : null);
+    if (it) { const o = it.w; o.removeFromParent(); o.position.set(0, 0, 0); return o; }
+    if (slot === "kit") return null;
+    const o = slot === "prim" ? r.gun : r.mods[slot]; if (!o) return null; o.removeFromParent(); o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); return o; }, slot === "prim" ? {} : { w: 84, h: 72, yaw: -.7, pitch: .35 }); }
 function gunCard(w) { if (!w) return ""; const near = w.dmg[0] * (w.pellets || 1), far = w.dmg[1] * (w.pellets || 1), sp = (n) => Math.max(1, Math.ceil(HP / n)), st = (n) => Math.max(1, Math.ceil(TROOP_HP / (n * (w.tro || 1)))), rpm = Math.round(60 / w.cd);
   const tro = w.tro || 1, n1 = (hp, d) => Math.max(1, Math.ceil(hp / (d * tro))), tline = (a, b, hp) => { const s = n1(hp, a), f = n1(hp, b), h = w.pellets ? 0 : n1(hp, w.dmg[0] * w.hs); return s + (f !== s ? " to " + f : "") + " body" + (h && h < s ? " · " + h + " head" : ""); };
   const lob = !!w.lob, facts = lob ? [["Rate", rpm + " a minute"], ["Rounds", w.mag], ["Reload", w.tube ? w.tube.beat + " s a round" : w.reload + " s"], ["Troopers", "clears a group where it lands"], ["Pilots", "65 close to the blast"]] : [["Damage", w.pellets ? w.pellets + " × " + w.dmg[0] : w.dmg[0] + (w.dmg[1] !== w.dmg[0] ? " to " + w.dmg[1] : "")], ["Rate", rpm + " a minute"], ["Rounds", w.mag], ["Reload", w.tube ? w.tube.beat + " s a round" : w.reload + " s"], ["Pilot", sp(near) + (sp(far) !== sp(near) ? " to " + sp(far) : "") + (sp(near) === 1 ? " shot" : " shots")], ["Trooper", tline(near, far, TROOP_HP)], ["Heavy", tline(near, far, HEAVY_HP)]];
@@ -1219,7 +1230,7 @@ const firstLine = (t) => { const m = String(t || "").match(/^.*?[.!?](\s|$)/); r
 const cdOf = (t) => { const m = String(t).match(/(\d+) seconds (to come back|each)/); return m ? +m[1] : null; };
 const NICHE = { mag: "Homing grenades · hull", arc: "Shield breaker · area", rail: "Charged beam · weak points", seeker: "Lock-on roof hit" };
 const ICOL = { x: "#f6c868", tkit: "#8fe0f0" };
-function slotIcon(sl, k) { if (sl === "wpn" || sl === "sidearm") return gunIcon(k); if (sl === "anti") return gunIcon(ANTIG[k] || "charge"); if (sl === "kit" || sl === "ord") return itemIcon(k);
+function slotIcon(sl, k) { if (sl === "wpn" || sl === "sidearm") return gunIcon(k); if (sl === "anti") return gunIcon(ANTIG[k] || "charge"); if (sl === "kit" || sl === "ord") return itemIcon(k, sl);
   if (sl === "ch") return ""; const key = sl === "tkit" ? "kit" : sl; return hpIcon(key, k) || BLANK; }
 const imgOf = (sl, k) => { if (sl === "ch") return `<span class="lo-chg">${CHASSIS[k].short[0]}</span>`; const key = sl === "tkit" ? "kit" : sl, ik = TSL[sl] ? ` data-ik="${hpKey(key, k)}"` : ""; return `<img src="${slotIcon(sl, k) || BLANK}"${ik} draggable="false">`; };
 // what each slot holds and how its items are named and described
@@ -1554,6 +1565,8 @@ function armClick(e) { const b = e.target.closest("button"); if (!b || b.disable
   else if ("reset" in d) { resetTestRobux(); ARM.note = "Test wallet back to " + TEST_ROBUX + " R$."; snd("ui_click"); }
   buildArmory(); }
 $("armory").addEventListener("click", armClick); armBadge();
+// a newly loaded or re-saved export (Prototype 119): the bay re-dresses the pilot and the open loadout page draws its cards again
+addEventListener("ab-exports", () => { GARAGE.refresh(); if (UI.tab === "loadouts" && !PREV) buildSetup(); });
 $("setup").addEventListener("click", (e) => { const b = e.target.closest("[data-armory]"); if (b) { e.stopPropagation(); ARM.cat = "titans"; goTab("armory"); } }, true);
 $("armory").addEventListener("mouseover", (e) => { const b = e.target.closest("[data-item]"); if (b && ARM.hov !== b.dataset.item) { ARM.hov = b.dataset.item; armWear(b.dataset.item); } });
 $("armory").addEventListener("mouseleave", () => { ARM.hov = null; armWear(ARM.sel); });

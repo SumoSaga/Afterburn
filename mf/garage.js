@@ -7,7 +7,10 @@
 import { THREE, U, scene, cam, charMat, CFG } from "./engine.js";
 import { makeFigure } from "./figure.js";
 import { makeRig } from "./titan.js";
-import { gunProp, heldProp } from "./hands.js";
+import { gunProp as builtGun, heldProp as builtHeld } from "./hands.js";
+import { EMBER } from "./ember.js";
+// with the Exports folder linked, the pilot wears the studio's models in the bay (Prototype 119), each fitted to where the built one sat
+const gunProp = (k, m) => EMBER.menuSwap(k, builtGun(k, m)), heldProp = (k, ek) => (k ? EMBER.menuSwap(ek + k, builtHeld(k)) : null);
 import { LOAD } from "./battle.js";
 
 const Y0 = -160, root = new THREE.Group(); root.position.set(0, Y0 * U, 0); root.visible = false; scene.add(root);
@@ -32,16 +35,16 @@ const lamps = [new THREE.PointLight("#ffc890", 1700, 520, 1.5), new THREE.PointL
 // what changes with your choices
 const gear = new THREE.Group(); root.add(gear); let fig = null, figKey = "", rig = null, rigKey = "", gearKey = "";
 function refresh() { if (!root.visible) return;
-  const fk = LOAD.side + LOAD.paint; if (fk !== figKey) { figKey = fk; if (fig) fig.dispose(); fig = makeFigure(LOAD.side, false, LOAD.paint); root.add(fig.root); for (const c of fig.root.children) if (c.geometry && c.geometry.type === "OctahedronGeometry") c.visible = false; }
+  const fk = LOAD.side + LOAD.paint + "/" + EMBER.pilotV; if (fk !== figKey) { figKey = fk; if (fig) fig.dispose(); fig = makeFigure(LOAD.side, false, LOAD.paint); root.add(fig.root); for (const c of fig.root.children) if (c.geometry && c.geometry.type === "OctahedronGeometry") c.visible = false; }
   const lo = LOAD.tlo && LOAD.tlo[LOAD.chassis], rk = LOAD.paint + LOAD.chassis + LOAD.side + JSON.stringify(lo || {}); if (rk !== rigKey) { rigKey = rk; if (rig) rig.root.removeFromParent(); rig = makeRig("you", { accent: LOAD.paint, cls: LOAD.chassis, lo, mech: ({ machine: { light: "kestrel", medium: "centurion", heavy: "bastion" }, militia: { light: "jackal", medium: "nomad", heavy: "furnace" } })[LOAD.side][LOAD.chassis] }); root.add(rig.root); rig.root.position.set(5 * U, 0, -4 * U); rig.root.rotation.y = Math.PI - .25; rig.root.updateMatrixWorld(true); { const bx = new THREE.Box3().setFromObject(rig.root); rigTall = Math.max(3, (bx.max.y - bx.min.y) / U); } }
   /* The pilot wears the loadout: the primary in the hands, the sidearm in a thigh holster, the ordnance on the belt, the kit
      strapped to the chest and the weapon for mechs slung across the back. */
-  const gk = [LOAD.weapon, LOAD.sidearm, LOAD.ord, LOAD.kit, LOAD.anti, figKey].join(); if (gk !== gearKey && fig) { gearKey = gk; for (const o of worn) o.removeFromParent(); worn.length = 0;
+  const gk = [LOAD.weapon, LOAD.sidearm, LOAD.ord, LOAD.kit, LOAD.anti, figKey, ...[LOAD.weapon, LOAD.sidearm || "pistol", "ord:" + (LOAD.ord || "frag"), "kit:" + LOAD.kit, ANTIK[LOAD.anti] || "charge"].map(EMBER.menuV)].join(); if (gk !== gearKey && fig) { gearKey = gk; for (const o of worn) o.removeFromParent(); worn.length = 0;
     fig.setGun(gunProp(LOAD.weapon, charMat));
     const wear = (par, obj, x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => { if (!obj) return; const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.set(rx, ry, rz); w.scale.setScalar(s); w.add(obj); par.add(w); worn.push(w); return w; };
     wear(fig.hips, gunProp(LOAD.sidearm || "pistol", charMat), -.24, -.12, .02, -Math.PI / 2, 0, 0, .9);   // holstered, muzzle down, on the right thigh
-    wear(fig.hips, heldProp(LOAD.ord || "frag"), .17, .03, .15, 0, 0, 0, 1.5);   // ordnance on the belt
-    wear(fig.chest, heldProp(LOAD.kit) || heldProp("shield"), .12, .02, .17, -.3, 0, 0, 1.5);   // the kit on a chest strap
+    wear(fig.hips, heldProp(LOAD.ord || "frag", "ord:"), .17, .03, .15, 0, 0, 0, 1.5);   // ordnance on the belt
+    wear(fig.chest, heldProp(LOAD.kit, "kit:") || heldProp("shield", "kit:"), .12, .02, .17, -.3, 0, 0, 1.5);   // the kit on a chest strap
     const back = wear(fig.chest, new THREE.Group(), 0, .02, -.2, 0, 0, .7); wear(back, gunProp(ANTIK[LOAD.anti] || "charge", charMat), 0, 0, 0, Math.PI / 2, 0, 0, .95); }
   if (!gear.children.length) for (const x of [-3.75, -3.58]) box(.09, .13, .09, x, .84, 2.35, "#3b4430", gear); }   // two grenades on the bench
 
