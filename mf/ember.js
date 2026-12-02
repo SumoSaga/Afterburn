@@ -134,6 +134,7 @@ async function loadWeapon(buf, meta = {}, gk0 = "carbine") {
     left: armMeshes(model, "Left"), muzzle: model.getObjectByName("Muzzle"), eject: model.getObjectByName("EjectPort"), fileCamInv: fc.matrixWorld.clone().invert(), acts: new Map(), meta };
   W.mech = buildMech(W);
   model.visible = false; VMS[gk] = W; if (M === old) { M = null; A.cur = A.prev = null; S.shown = false; }
+  menuSource(gk, gltf, fc, W.roles.idle != null ? gltf.animations[W.roles.idle] : null);
   loadedGuns.add(gk); status[gk] = ""; note((LABEL[gk] || gk) + " on the " + gk + ": " + (meta.title || "local file") + (meta.modifiedTime ? ", saved " + when(meta.modifiedTime) : "") + ", " + gltf.animations.length + " clips" + (feel.raw ? ", feel from gcg_weapon" : "") + (W.mech.ok ? ", spring recoil" : ""));
 }
 /* The mechanics layer: the Fire and ADS_Fire clips without the arms, hands (bar the trigger finger), weapon socket,
@@ -182,6 +183,7 @@ async function loadGear(buf, meta, k) {
   const mark = (m) => { const f = m && typeof m === "object" ? +m.frame : +m; return f > 0 ? (f - 1) / FPS : null; };
   const L = clips.act ? clips.act.info.len : 0, rf = gx ? mark(gx.releaseFrame) ?? mark(gx.hitFrame) : null, df = gx ? mark(gx.detonateFrame) : null;
   GEARS[k] = { k, model, mixer: new THREE.AnimationMixer(model), clips, rel: clamp(rf ?? RELEASE[k] ?? L * .35, 0, L), det: df, fromFile: rf != null, fileCamInv: fc.matrixWorld.clone().invert(), meta };
+  menuSource(k, gltf, fc, clips.idle ? clips.idle.clip : null);
   loadedGuns.add(k); status[k] = ""; note((LABEL[k] || k) + ": " + (meta.title || "local file") + (meta.modifiedTime ? ", saved " + when(meta.modifiedTime) : "") + ", " + gltf.animations.length + " clips");
 }
 /* One overlay at a time. A plan is a list of steps [clip role, from, to (clip seconds), how long (s)]; a step with Infinity length holds
@@ -393,6 +395,40 @@ async function loadPilot(buf, meta = {}) {
   EMBER.pilotV = (EMBER.pilotV || 0) + 1;
 }
 EMBER.pilotV = 0;
+
+/* ---------- the menus' pictures (Prototype 119) ----------
+   Every export that loads also stands in for its item in the menus: the loadout cards' pictures and what the pilot wears
+   in the hangar (which the Armory shows too). menuModel(k) is a fresh copy of the item alone (no arms, cuffs, flash, spare
+   mags or casings), posed as its Idle clip starts and set in the file camera's frame (a card keeps the first-person sheen, the bay gets the game's toon), so the barrel runs along -z with +y
+   up, the same way round as the game's built guns. menuV(k) goes up each time that export loads, and an "ab-exports" event
+   tells the menus to draw again, so a re-export shows on the cards as it does in the labs. Unlinked, the built models stay. */
+const ARM_MESH = /^(Left|Right)(UpperArm|LowerArm|Hand|Cuff|Thumb\d|Index\d|Middle\d|Ring\d|Pinky\d)_Mesh$/, MENU_SKIP = /^(MuzzleFlash|CamShake|Casing|Muzzle$|EjectPort$)|Spare/i;
+const MENU = {}; let menuPing = 0;
+function menuSource(k, gltf, fc, idle) { MENU[k] = { gltf, camInv: fc.matrixWorld.clone().invert(), idle, v: ((MENU[k] && MENU[k].v) || 0) + 1 };
+  if (!menuPing) menuPing = setTimeout(() => { menuPing = 0; window.dispatchEvent(new Event("ab-exports")); }, 250); }
+const MENU_MATS = new Map();
+// the game's masked toon (as the Titan arsenal wears it), so the pixel pass outlines and bands the item like the rest of the bay
+function menuMat(m) { const src = (m && m.userData && m.userData.src) || m; if (MENU_MATS.has(src)) return MENU_MATS.get(src);
+  const t = new THREE.MeshToonMaterial({ color: src.color ? src.color.clone() : new THREE.Color(.8, .8, .8), map: src.map || null, emissive: src.emissive ? src.emissive.clone() : new THREE.Color(0),
+    emissiveMap: src.emissiveMap || null, emissiveIntensity: Math.min(2, src.emissiveIntensity || 1), gradientMap: grad });
+  t.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>\n  gl_FragColor.a = 0.5;"); }; t.customProgramCacheKey = () => "mfItem";
+  MENU_MATS.set(src, t); return t; }
+EMBER.menuV = (k) => (MENU[k] ? MENU[k].v : 0);
+EMBER.menuModel = (k, bay) => { const S = MENU[k]; if (!S) return null;
+  const sc = S.gltf.scene.clone(true); sc.visible = true; sc.matrixAutoUpdate = true;
+  if (S.idle) { const mx = new THREE.AnimationMixer(sc), a = mx.clipAction(S.idle); a.play(); mx.setTime(clipInfo(S.idle).start / FPS); }
+  const drop = []; sc.traverse((o) => { if (o === sc) return; if (ARM_MESH.test(o.name) || MENU_SKIP.test(o.name) || o.isSkinnedMesh || o.isCamera || (o.isMesh && !o.visible)) drop.push(o); });
+  for (const o of drop) o.removeFromParent();
+  let n = 0; sc.traverse((o) => { if (o.isMesh) { n++; o.visible = true; if (bay) o.material = Array.isArray(o.material) ? o.material.map(menuMat) : menuMat(o.material); o.castShadow = true; o.frustumCulled = false; } });
+  if (!n) return null;
+  const g = new THREE.Group(); g.applyMatrix4(S.camInv); g.add(sc); const out = new THREE.Group(); out.add(g); return out; };
+/* the export in place of a built model: the same size (longest side) and centre, in the built one's frame, so it sits
+   where the built one sat (in the pilot's hands, the holster, the belt, the chest strap, across the back) */
+const bbox = (o) => { o.updateMatrixWorld(true); return new THREE.Box3().setFromObject(o); };
+EMBER.menuSwap = (k, built) => { const m = EMBER.menuModel(k, true); if (!m) return built; if (!built) return m;
+  const hold = new THREE.Group(); hold.add(built); const bb = bbox(hold); built.removeFromParent(); if (bb.isEmpty()) return m;
+  const mb = bbox(m), sz = bb.getSize(new THREE.Vector3()), ms = mb.getSize(new THREE.Vector3()), k2 = Math.max(sz.x, sz.y, sz.z) / Math.max(1e-6, ms.x, ms.y, ms.z);
+  const c = bb.getCenter(new THREE.Vector3()), mc = mb.getCenter(new THREE.Vector3()); m.scale.setScalar(k2); m.position.copy(c).sub(mc.multiplyScalar(k2)); return m; };
 
 /* ---------- where the files come from ---------- */
 // what each canonical export is worn as: a game gun kind (its viewmodel) or the pilot
