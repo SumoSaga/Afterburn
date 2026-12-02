@@ -1,13 +1,10 @@
-/* Tuning v4: the Gemini v4.1 spec, built as a switch for A/B playtesting (Prototype 93).
-   Off by default, so the game plays exactly as the baseline. Turn it on with ?tuning=v4 or the button in the Tuning (P)
-   panel; ?tuning=base turns it off again. Nothing here is canon until Hayden has played both and picked.
-   The numbers are the spec's own (afterburnTacticalUpdateV4_1). Each one is read through V4 where it is used. */
+/* Gemini v4.1 tuning (the spec afterburnTacticalUpdateV4_1). Built as an A/B switch in Prototype 93 and folded in as the
+   only tuning in Prototype 106 (Hayden, 2026-12-02): there is no baseline to switch back to, no ?tuning= flag and no button.
+   Each number is read through V4 where it is used, so this file stays the one place to retune the spec. */
 import { CFG, saveCfg } from "./engine.js";
 
-try { const q = new URLSearchParams(location.search).get("tuning"); if (q === "v4") CFG.tuningV4 = 1; else if (q === "base" || q === "off") CFG.tuningV4 = 0; } catch (e) {}
-export const v4 = () => !!CFG.tuningV4;
-export function setV4(on) { CFG.tuningV4 = on ? 1 : 0; saveCfg(); for (const f of LISTEN) try { f(!!on); } catch (e) {} }
-const LISTEN = []; export const onV4 = (f) => { LISTEN.push(f); try { f(v4()); } catch (e) {} };
+/* Players who had the old switch saved get the stale key cleared. */
+if ("tuningV4" in CFG) { delete CFG.tuningV4; saveCfg(); }
 
 export const V4 = {
   pacing: { tpp: 12, tpp1: 15, soloWipe: .5, soloTitan: 2, refundMeter: 15, emergencyCp: 60, underdogMeter: 1.15,
@@ -30,6 +27,5 @@ export const V4 = {
     fortHp: 1.5, fortSplash: .35, salvage: .2, vetSec: 60, vetHeal: .75, fwdSpawns: 5 },
   titan: { hardenSec: 5, hardenMult: .5, anchorRoof: .85, anchorWindup: 1, arcTurnSlow: 2.5, arcDashLock: 1.5, tetherMark: 4, splitterAds: 1.25 } };
 
-/* Apply a set of value patches to a table, keeping the originals so turning the switch off puts them back. */
-export function patchTable(T, patches) { const base = {}; for (const k in patches) { base[k] = {}; for (const f in patches[k]) base[k][f] = T[k] ? T[k][f] : undefined; }
-  onV4((on) => { for (const k in patches) if (T[k]) for (const f in patches[k]) T[k][f] = on ? patches[k][f] : base[k][f]; }); }
+/* Write the spec's values over a table's defaults, once, at load. */
+export function patchTable(T, patches) { for (const k in patches) if (T[k]) Object.assign(T[k], patches[k]); }
