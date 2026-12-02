@@ -27,7 +27,7 @@ export function svgPath(word = "AFTERBURN", skew = SKEW, gap = GAP) { const { gl
 /* The pilot's route through the word, in cap units with t = 0 where the slide starts (just after AFTER). It runs at hip
    height, drops into a slide under BURN, and jumps off the N to the point where the pilot bursts into the star.
    The intro moves the pilot along it and the Burn Line logo draws its trail from it, so the two always match. */
-export const ROUTE = { v: 30, runY: 6.2, slideX: 37, slideY: 8.2, drop: .22, slideT: 1.046, jumpT: .5 };
+export const ROUTE = { v: 30, runY: 6.2, slideX: 37, slideY: 8.7, drop: .22, slideT: 1.046, jumpT: .5 };
 export function route(t) { const R = ROUTE;
   if (t < 0) return { x: R.slideX + R.v * t, y: R.runY, mode: "run" };
   if (t < R.slideT) { const k = Math.min(1, t / R.drop); return { x: R.slideX + R.v * t - 4 * t * t, y: R.runY + (R.slideY - R.runY) * k * k * (3 - 2 * k), mode: "slide", k: t / R.slideT }; }

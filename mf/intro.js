@@ -9,7 +9,7 @@
    The pilot is a back-lit silhouette posed from the same numbers as mf/figure.js (run, slide, tucked jump). */
 import { layout, tracePath, CAP, route, ROUTE, BURST_T, wordmarkSVG } from "./logo.js";
 
-const KEY = "ab-intro", M2U = 4;   // M2U: cap units per metre of pilot (hip .95 m = 3.8 units, so the pilot stands 0.7 of the letters)
+const KEY = "ab-intro", M2U = 5;   // M2U: cap units per metre of pilot (hip .95 m = 4.75 units; the pilot stands about 0.9 of the letters, feet a little below them)
 const pxSize = () => { try { return JSON.parse(localStorage.getItem("mf-fps-cfg3") || "{}").px || 3; } catch (e) { return 3; } };   // the game's pixel size
 const POST = new Uint8Array(256).map((_, v) => Math.round(Math.round(v / 255 * 11) / 11 * 255));   // 12 steps a channel
 const store = { get: () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } }, set: (v) => { try { localStorage.setItem(KEY, v); } catch (e) { } } };
@@ -66,7 +66,7 @@ function reach(S, T, a, b) { const dx = T[0] - S[0], dy = T[1] - S[1], d = clamp
   return [S[0] + Math.cos(ang + A) * a, S[1] + Math.sin(ang + A) * a]; }
 
 // draw the pilot side-on facing right, hip at (hx, hy) in pixels, k pixels per metre; returns the pack nozzle point
-function drawPilot(x, hx, hy, k, P, col) {
+function drawPilot(x, hx, hy, k, P, col, pix) {
   const down = (a) => [Math.sin(a), Math.cos(a)], at = (p, a, l) => { const d = down(a); return [p[0] + d[0] * l * k, p[1] + d[1] * l * k]; };
   const hip = [hx, hy + P.drop * k], up = [Math.sin(P.lean), -Math.cos(P.lean)], fw = [Math.cos(P.lean), Math.sin(P.lean)];
   const T = (p, u, f) => [p[0] + (up[0] * u + fw[0] * f) * k, p[1] + (up[1] * u + fw[1] * f) * k];
@@ -78,7 +78,7 @@ function drawPilot(x, hx, hy, k, P, col) {
   const ga = P.lean + P.gun, gd = [Math.cos(ga), Math.sin(ga)], stock = T(hip, .36, .1), G = (l) => [stock[0] + gd[0] * l * k, stock[1] + gd[1] * l * k];
   x.save(); x.fillStyle = x.strokeStyle = col || "#050404"; x.lineCap = "round"; x.lineJoin = "round";
   // far side first, a touch lighter so the near limbs read over them
-  x.fillStyle = x.strokeStyle = col || "#1c0f0c"; leg(P.legs[1]); const shF = T(hip, .46, -.03), gripF = G(.5), elF = reach(shF, gripF, .29 * k, .27 * k); seg(shF, elF, .13); seg(elF, gripF, .11); x.fillStyle = x.strokeStyle = col || "#050404";
+  x.fillStyle = x.strokeStyle = col || (pix ? "#4a1a12" : "#1c0f0c"); leg(P.legs[1]); const shF = T(hip, .46, -.03), gripF = G(.5), elF = reach(shF, gripF, .29 * k, .27 * k); seg(shF, elF, .13); seg(elF, gripF, .11); x.fillStyle = x.strokeStyle = col || "#050404";
   // torso and plate carrier
   x.beginPath(); for (const [u, f] of [[-.06, -.16], [-.06, .15], [.28, .21], [.5, .17], [.54, -.15], [.3, -.19]]) { const p = T(hip, u, f); x.lineTo(p[0], p[1]); } x.closePath(); x.fill();
   // jump pack with two nozzles on the back
@@ -125,13 +125,13 @@ export function playIntro(opts = {}) {
   const look = LOOKS[opts.logo] || LOOKS[window.AB_LOGO] || LOOKS.C, cv = canvas(1, 1), ctx = cv.getContext("2d"); cv.style.cssText = "position:absolute;inset:0;width:100%;height:100%"; el.appendChild(cv);
   const reduce = matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const pixel = opts.pixel !== undefined ? opts.pixel : window.AB_INTRO_PIXEL !== undefined ? window.AB_INTRO_PIXEL : true;
-  let B = 1, Pc, Pcx, W, H, D, s, ox, oy, wordW, S, Sx, Lo, Hi, Mk, Mx, sparks = [], embers = [];
+  let sprite = null, SB = 1, Pl, Plx, B = 1, Pc, Pcx, W, H, D, s, ox, oy, wordW, S, Sx, Lo, Hi, Mk, Mx, sparks = [], embers = [];
   const { glyphs, width } = layout(); wordW = width;
   function size() { D = Math.min(2, devicePixelRatio || 1); W = Math.round(innerWidth * D); H = Math.round(innerHeight * D); cv.width = W; cv.height = H;
     s = Math.min(W * .76 / (width + 4), H * .16 / CAP); ox = (W - (width + 2) * s) / 2; oy = H * .5 - CAP * s * .5;
     S = canvas(W, H); Sx = S.getContext("2d");
     // the pixel look: the scene is shrunk to blocks the size of the game's own pixel filter (Settings > Display > pixel size), with its colours stepped like pixel art, then drawn back up hard-edged
-    B = pixel ? Math.max(2, Math.round(pxSize() * 2 * D)) : 1;   /* twice the game's pixel: the intro is a full-screen title, and at 1x the blocks barely show */ Pc = canvas(Math.ceil(W / B), Math.ceil(H / B)); Pcx = Pc.getContext("2d"); Pcx.imageSmoothingEnabled = true; Mk = canvas(W, H); Mx = Mk.getContext("2d");
+    B = pixel ? Math.max(2, Math.round(pxSize() * 2 * D)) : 1;   /* twice the game's pixel: the intro is a full-screen title, and at 1x the blocks barely show */ Pc = canvas(Math.ceil(W / B), Math.ceil(H / B)); Pcx = Pc.getContext("2d"); Pcx.imageSmoothingEnabled = true; SB = Math.max(1, Math.round(B / 2)); Pl = canvas(Math.ceil(W / SB), Math.ceil(H / SB)); Plx = Pl.getContext("2d", { willReadFrequently: true }); Mk = canvas(W, H); Mx = Mk.getContext("2d");
     // the word twice: dark steel lit red from behind (as it is revealed), and finished (after the flare)
     const sk = look.skew ? undefined : 0;
     Lo = canvas(W, H); let x = Lo.getContext("2d"); x.beginPath(); tracePath(x, glyphs, ox, oy, s, sk); let g = x.createLinearGradient(0, oy, 0, oy + CAP * s); g.addColorStop(0, "#4a2f2a"); g.addColorStop(1, "#140b0a"); x.fillStyle = g; x.fill("evenodd");
@@ -155,9 +155,22 @@ export function playIntro(opts = {}) {
   if (reduce) skip();
   function finish() { if (done) return; done = true; cancelAnimationFrame(raf); removeEventListener("keydown", onKey, true); removeEventListener("keyup", onKey, true); removeEventListener("resize", size); el.remove(); dispatchEvent(new Event("ab-intro-done")); if (opts.onDone) opts.onDone(); }
 
+
+  // The pilot in the pixel look: drawn as a sprite at the game's own pixel size (half the intro's blocks, so it keeps its shape) with hard edges (no blur, no banded glow),
+  // far limbs a shade lighter than near ones, a one-block red rim all round, and a bright visor pixel.
+  function pixelSprite({ hx, hy, k, P, ghosts }) {
+    Plx.setTransform(1, 0, 0, 1, 0, 0); Plx.clearRect(0, 0, Pl.width, Pl.height); Plx.setTransform(1 / SB, 0, 0, 1 / SB, 0, 0);
+    const out = drawPilot(Plx, hx, hy, k, P, null, true);
+    const r = Math.ceil(k * 2.2 / SB), cx = Math.round(hx / SB), cy = Math.round(hy / SB), x0 = clamp(cx - r * 2, 0, Pl.width - 1), y0 = clamp(cy - r * 2, 0, Pl.height - 1), w = clamp(r * 3, 1, Pl.width - x0), h = clamp(r * 3, 1, Pl.height - y0);
+    const im = Plx.getImageData(x0, y0, w, h), d = im.data, on = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) { if (d[i * 4 + 3] > 110) { on[i] = 1; d[i * 4 + 3] = 255; } else d[i * 4 + 3] = 0; }
+    for (let y = 0; y < h; y++) for (let x2 = 0; x2 < w; x2++) { const i = y * w + x2; if (on[i]) continue;
+      if ((x2 > 0 && on[i - 1]) || (x2 < w - 1 && on[i + 1]) || (y > 0 && on[i - w]) || (y < h - 1 && on[i + w])) { const back = x2 > 0 && on[i - 1] ? 0 : 1; d[i * 4] = 255; d[i * 4 + 1] = back ? 70 : 120; d[i * 4 + 2] = back ? 36 : 70; d[i * 4 + 3] = 255; } }
+    const vx = Math.round(out.visor[0] / SB) - x0, vy = Math.round(out.visor[1] / SB) - y0; for (const [a, b2, c] of [[0, 0, [255, 236, 210]], [1, 0, [255, 150, 110]], [-1, 0, [255, 90, 50]]]) { const i = ((vy + b2) * w + vx + a) * 4; if (i >= 0 && i < d.length) { d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; } }
+    Plx.setTransform(1, 0, 0, 1, 0, 0); Plx.clearRect(0, 0, Pl.width, Pl.height); Plx.putImageData(im, x0, y0); }
   function frame() {
     if (done) return; raf = requestAnimationFrame(frame);
-    const t = now(); if (held !== null && t === last) return; const dt = clamp(t - last, 0, .05); last = t; const x = Sx;
+    const t = now(); if (held !== null && t === last) return; sprite = null; const dt = clamp(t - last, 0, .05); last = t; const x = Sx;
     x.globalCompositeOperation = "source-over"; x.globalAlpha = 1; x.fillStyle = "#020102"; x.fillRect(0, 0, W, H);
     const rt = rt0 + (t - T_RUN), alive = t >= T_RUN && t < T_BURST, R = route(Math.min(rt, BURST_T)), burstK = t - T_BURST;
     // faint red haze around the pilot
@@ -182,10 +195,13 @@ export function playIntro(opts = {}) {
       if (P.thrust > 0) { x.save(); x.globalCompositeOperation = "lighter"; const fl = s * (2.4 + Math.sin(t * 60) * .3) * P.thrust, nx = hx - .3 * k, ny = hy - .1 * k, g = x.createRadialGradient(nx, ny, 0, nx, ny, fl); g.addColorStop(0, "rgba(255,240,210,.95)"); g.addColorStop(.3, "rgba(255,90,40,.7)"); g.addColorStop(1, "rgba(255,30,10,0)"); x.fillStyle = g; x.beginPath(); x.ellipse(nx - fl * .3, ny + fl * .5, fl * .45, fl, .5, 0, 7); x.fill(); x.restore(); }
       // afterimages: the last few hundredths of a second, smeared in red behind them
       const sinceAt = (q) => q < 0 ? 0 : q < ROUTE.slideT ? q : q - ROUTE.slideT;
-      x.save(); for (const [lag, a] of [[.06, .22], [.03, .38]]) { const q = rt - lag, R2 = route(q); if (q < rt0) continue; drawPilot(x, U(R2.x), V(R2.y), k, poseAt(R2, t - lag, sinceAt(q), q), `rgba(110,18,10,${a})`); } x.restore();
-      x.save(); x.shadowColor = "rgba(255,55,25,.95)"; x.shadowBlur = 16 * D; const out = drawPilot(x, hx, hy, k, P); x.restore();
-      x.save(); x.globalCompositeOperation = "lighter"; const g = x.createRadialGradient(out.visor[0], out.visor[1], 0, out.visor[0], out.visor[1], s * .45); g.addColorStop(0, "rgba(255,220,190,1)"); g.addColorStop(.35, "rgba(255,70,40,.7)"); g.addColorStop(1, "rgba(255,40,20,0)"); x.fillStyle = g; x.beginPath(); x.ellipse(out.visor[0], out.visor[1], s * .45, s * .2, 0, 0, 7); x.fill(); x.restore();
-      if (R.mode === "slide" && R.k < .9 && Math.random() < .9) for (let i = 0; i < 3; i++) sparks.push({ x: hx + s * 2.2, y: V(10), vx: -(80 + Math.random() * 260) * D, vy: -(40 + Math.random() * 160) * D, life: .25 + Math.random() * .3 }); }
+      const ghosts = []; for (const [lag, a] of [[.06, .22], [.03, .38]]) { const q = rt - lag, R2 = route(q); if (q >= rt0) ghosts.push([U(R2.x), V(R2.y), poseAt(R2, t - lag, sinceAt(q), q), a]); }
+      let out;
+      if (B > 1) { sprite = { hx, hy, k, P, ghosts }; out = { visor: [hx, hy] }; }   // pixel look: drawn later as a crisp sprite (see pixelSprite)
+      else { x.save(); for (const [gx, gy, gP, a] of ghosts) drawPilot(x, gx, gy, k, gP, `rgba(110,18,10,${a})`); x.restore();
+        x.save(); x.shadowColor = "rgba(255,55,25,.95)"; x.shadowBlur = 16 * D; out = drawPilot(x, hx, hy, k, P); x.restore(); }
+      if (B <= 1) { x.save(); x.globalCompositeOperation = "lighter"; const g = x.createRadialGradient(out.visor[0], out.visor[1], 0, out.visor[0], out.visor[1], s * .45); g.addColorStop(0, "rgba(255,220,190,1)"); g.addColorStop(.35, "rgba(255,70,40,.7)"); g.addColorStop(1, "rgba(255,40,20,0)"); x.fillStyle = g; x.beginPath(); x.ellipse(out.visor[0], out.visor[1], s * .45, s * .2, 0, 0, 7); x.fill(); x.restore(); }
+      if (R.mode === "slide" && R.k < .9 && Math.random() < .9) for (let i = 0; i < 3; i++) sparks.push({ x: hx + s * 2.6, y: V(ROUTE.runY + .95 * M2U), vx: -(80 + Math.random() * 260) * D, vy: -(40 + Math.random() * 160) * D, life: .25 + Math.random() * .3 }); }
     for (const p of sparks) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 900 * D * dt; } sparks = sparks.filter((p) => p.life > 0);
     if (sparks.length) { x.save(); x.globalCompositeOperation = "lighter"; x.strokeStyle = "#ffb070"; x.lineWidth = 1.5 * D; x.beginPath(); for (const p of sparks) { x.moveTo(p.x, p.y); x.lineTo(p.x - p.vx * .02, p.y - p.vy * .02); } x.stroke(); x.restore(); }
     // the burst and the star that shines back across the word
@@ -211,6 +227,7 @@ export function playIntro(opts = {}) {
     ctx.imageSmoothingEnabled = B <= 1;
     if (reduce) { ctx.globalAlpha = 1 - oK; ctx.drawImage(src, 0, 0, sw, sh, 0, 0, sw * (W / sw), sh * (H / sh)); ctx.globalAlpha = 1; }
     else { const hw = sw / 2, dw = hw * (W / sw); ctx.drawImage(src, 0, 0, hw, sh, -px + ox2, oy2, dw, H); ctx.drawImage(src, hw, 0, hw, sh, dw + px + ox2, oy2, dw, H); }
+    if (sprite) { pixelSprite(sprite); ctx.imageSmoothingEnabled = false; ctx.drawImage(Pl, 0, 0, Pl.width * SB, Pl.height * SB); }   // the pilot, at the game's own pixel size
     if (oK >= 1) finish(); }
   raf = requestAnimationFrame(frame);
   return window.AB_INTRO = { skip, finish, hold(t) { held = t; }, get time() { return now(); }, length: T_OPEN + OPEN_DUR }; }
